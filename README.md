@@ -120,6 +120,28 @@ You can select point 32 and open the eight coefficients that produced it on the 
 
 ![Selecting point 32 and inspecting its source coefficients in BlastEm](docs/media/m06/point-source.gif)
 
+## Milestone 7 - Encapsulation and decapsulation
+
+You can generate keys, encapsulate and decapsulate, then compare all 32 shared-secret bytes before viewing the two fingerprints in BlastEm.
+
+![ML-KEM stages and two independently rendered fingerprints in BlastEm](docs/media/m07/kem-stages.gif)
+
+The modified fixture has its own screen comparing the returned bytes with an independent known answer.
+
+![Modified-ciphertext fixture matching its known answer in BlastEm](docs/media/m07/modified-fixture.png)
+
+## Milestone 8 - Coxeter projections and lattice patterns
+
+Step through the projection and follow one vertex of the 6D cube through its 12-step orbit in BlastEm.
+
+![B6 cube projection and highlighted vertex in BlastEm](docs/media/m08/b6-cube-gallery.gif)
+
+### B6 lattice patch
+
+This patch has 61 points, and you can press C to hide the edges.
+
+![B6 strip-projection patch in BlastEm](docs/media/m08/b6-strip-gallery.png)
+
 ## Build and run
 
 From the project root on Debian 13 (x86-64):
@@ -129,8 +151,8 @@ sudo apt update
 sudo apt install python3 build-essential curl default-jre-headless libgl1 libx11-6
 make setup
 make host-test
-make OUT=build/m06-release
-python3 tools/play.py --rom build/m06-release/Cryptogenesis.bin
+make OUT=build/m08-release
+python3 tools/play.py --rom build/m08-release/Cryptogenesis.bin
 ```
 
 Setup downloads the toolchain and BlastEm. Each build needs a fresh output directory. If you’ve already built the ROM, just run the launch command above.

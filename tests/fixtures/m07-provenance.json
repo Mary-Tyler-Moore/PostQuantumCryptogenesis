@@ -1,0 +1,96 @@
+{
+  "repository": "https://github.com/usnistgov/ACVP-Server",
+  "revision": "c719d09ba78c58c8a2083f0967c23fafb2e088bc",
+  "files": {
+    "prompt.json": {
+      "url": "https://raw.githubusercontent.com/usnistgov/ACVP-Server/c719d09ba78c58c8a2083f0967c23fafb2e088bc/gen-val/json-files/ML-KEM-encapDecap-FIPS203/prompt.json",
+      "sha256": "ace9bd00814c71c9b1043438533c28c81f57b880d795ff1ab0d0b5a5edc2f29d"
+    },
+    "expectedResults.json": {
+      "url": "https://raw.githubusercontent.com/usnistgov/ACVP-Server/c719d09ba78c58c8a2083f0967c23fafb2e088bc/gen-val/json-files/ML-KEM-encapDecap-FIPS203/expectedResults.json",
+      "sha256": "47709884b4d8b462f5fa7de8b5f88a06b9a774e223c55f32c004351c65fcf122"
+    }
+  },
+  "standard": "Final FIPS203 2024-08-13; M4 errata review applies",
+  "case_groups": {
+    "1": {
+      "function": "encapsulation",
+      "cases": [
+        1,
+        2,
+        3,
+        4,
+        5,
+        6,
+        7,
+        8,
+        9,
+        10,
+        11,
+        12,
+        13,
+        14,
+        15,
+        16,
+        17,
+        18,
+        19,
+        20,
+        21,
+        22,
+        23,
+        24,
+        25
+      ]
+    },
+    "4": {
+      "function": "decapsulation",
+      "cases": [
+        76,
+        77,
+        78,
+        79,
+        80,
+        81,
+        82,
+        83,
+        84,
+        85
+      ]
+    },
+    "7": {
+      "function": "decapsulationKeyCheck",
+      "cases": [
+        106,
+        107,
+        108,
+        109,
+        110,
+        111,
+        112,
+        113,
+        114,
+        115
+      ]
+    },
+    "8": {
+      "function": "encapsulationKeyCheck",
+      "cases": [
+        116,
+        117,
+        118,
+        119,
+        120,
+        121,
+        122,
+        123,
+        124,
+        125
+      ]
+    }
+  },
+  "reference": "mlkem-native v2.1.0 4d69d6b0358e678e3a694ea1bb8404a41770f68e, host only",
+  "modified_expected": "Pinned independent decapsulation, also agrees with hashlib SHAKE256(z||modified c), 32 bytes",
+  "license": "NIST-ACVP-NOTICE.txt; existing M5 notice retained",
+  "fixture_sha256": "eb2d29e783822b998e9ad820a5e889f6a170f8decb7bd086e0bb8aa8dac3f8ff"
+}

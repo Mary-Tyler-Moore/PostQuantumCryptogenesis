@@ -32,9 +32,9 @@ def field(n):
  for _ in range(n):tap('Down')
 def root(index):
  l['xd']('windowactivate','--sync',a.window);tap('Tab');time.sleep(.7)
- for _ in range((12-index)%12):tap('Up')
+ for _ in range((14-index)%14):tap('Up')
  tap('a')
-l['xd']('windowactivate','--sync',a.window);tap('Tab');time.sleep(.7);tap('Up');tap('a')
+l['xd']('windowactivate','--sync',a.window);tap('Tab');time.sleep(.7);tap('Up');tap('Up');tap('Up');tap('a')
 settled('ACVP-1-1','initial','initial-overlay')
 rec=l['Recording']();rec.start()
 try:

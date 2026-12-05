@@ -1,5 +1,5 @@
 TOOLCHAIN_ROOT ?= $(CURDIR)/.tools/genesis
-OUT ?= build/m06-release
+OUT ?= build/m08-release
 .PHONY: release host-test setup
 release:
 	python3 tools/build_rom.py --toolchain-root "$(TOOLCHAIN_ROOT)" --out "$(OUT)"
@@ -28,3 +28,7 @@ host-test:
 	python3 tests/keygen.py
 
 	python3 tests/key_geometry.py
+
+	python3 tests/kem.py
+
+	python3 tests/coxeter.py

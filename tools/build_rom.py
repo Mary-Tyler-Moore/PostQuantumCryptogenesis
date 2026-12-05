@@ -7,7 +7,7 @@ from setup import PROJECT,setup,sha
 from check_rom import inspect
 p=argparse.ArgumentParser(description=__doc__)
 p.add_argument('--toolchain-root',type=Path,default=PROJECT/'.tools/genesis')
-p.add_argument('--out',type=Path,default=PROJECT/'build/m06-release');a=p.parse_args()
+p.add_argument('--out',type=Path,default=PROJECT/'build/m08-release');a=p.parse_args()
 root=a.toolchain_root.resolve();out=a.out.resolve()
 assert out != PROJECT and out != root
 # Never delete existing directories. A fresh destination is required.
@@ -35,7 +35,7 @@ with (out/'build.log').open('w') as log:
 if result.returncode:raise RuntimeError((out/'build.log').read_text())
 rom=bytearray((stage/'out/rom.bin').read_bytes())
 # Publish a minimal cartridge identity without the SDK sample's SRAM declaration.
-for start,end,value in [(0x110,0x120,b'                '),(0x120,0x150,b'CRYPTOGENESIS'),(0x150,0x180,b'CRYPTOGENESIS'),(0x180,0x18E,b'GM 00000000-00'),(0x190,0x1A0,b'J'),(0x1B0,0x1BC,b''),(0x1C8,0x1F0,b'M6 KEY GEOMETRY'),(0x1F0,0x200,b'U')]:rom[start:end]=value.ljust(end-start,b' ')
+for start,end,value in [(0x110,0x120,b'                '),(0x120,0x150,b'CRYPTOGENESIS'),(0x150,0x180,b'CRYPTOGENESIS'),(0x180,0x18E,b'GM 00000000-00'),(0x190,0x1A0,b'J'),(0x1B0,0x1BC,b''),(0x1C8,0x1F0,b'M8 COXETER AND TOY LABS'),(0x1F0,0x200,b'U')]:rom[start:end]=value.ljust(end-start,b' ')
 struct.pack_into('>II',rom,0x1A0,0,len(rom)-1)
 rom[0x18E:0x190]=b'\0\0';struct.pack_into('>H',rom,0x18E,reduce(xor,struct.unpack('>'+str(len(rom)//2)+'H',rom),0))
 (out/'Cryptogenesis.bin').write_bytes(rom)

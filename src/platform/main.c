@@ -5,6 +5,9 @@
 #include "portable/m04_display.h"
 #include "portable/keygen.h"
 #include "portable/key_geometry.h"
+#include "portable/kem.h"
+#include "portable/coxeter.h"
+#include "portable/m07_fixtures.h"
 #include "portable/m05_fixtures.h"
 #include "portable/m04_fixtures.h"
 #include "portable/polynomial_fixture.h"
@@ -32,7 +35,16 @@ static u32 settledAt,bench[5],timerValidation,drainStarted,drainFrames;
 static Mesh mesh;
 static Projection projected;
 static Lattice lattice,poseLattice;
-static const char *rootNames[12]={"Lattice","Cube","Display tests","6D timing","Polynomial inspector","Modular lab","Polynomial tests/time","Noise histogram","NTT inspector","M4 tests/timing","ML-KEM-512 key generation","Key geometry"};
+static const char *rootNames[14]={"Lattice","Cube","Display tests","6D timing","Polynomial inspector","Modular lab","Polynomial tests/time","Noise histogram","NTT inspector","M4 tests/timing","ML-KEM-512 key generation","Key geometry","Encapsulate / Decapsulate","Coxeter and lattice labs"};
+typedef struct { u16 item,step,scale,edges;ToyLwe lwe;s16 x,y;u16 equivalent; } M8Pose;
+static M8Pose m8State,m8Pose;
+static u16 m8Select=0,m8Menu=1,m8Focus=0,m8Points=0,m8Edges=0,m8Phase=0;
+static void m8_menu(void);
+static void m8_screen(void);
+static void m8_counts(void);
+static void m8_prepare(void);
+static void m8_draw(void);
+static void m8_input(u16 pressed);
 static M04Workspace m4Work;
 static NttPolynomial m4Snapshot;
 static NoiseHistogram m4Histogram;
@@ -41,9 +53,16 @@ static M04Result m4Result;
 static u16 m4Eta=2,m4Stage=0,m4Inverse=0,m4Ordinal=0,m4PoseEta=2,m4PoseStage=0,m4PoseInverse=0,m4PoseOrdinal=0,m4Checked=0;
 static u32 m4Bench[5],m4Timer;
 static volatile u32 m4Sum[2],m4Consumed;
-static union { KeygenWorkspace keygen;KeyGeometry geometry; } m5Shared;
+static union { KeygenWorkspace keygen;KeyGeometry geometry;KemWorkspace kem; } m5Shared;
 #define m5Work m5Shared.keygen
 #define m6Data m5Shared.geometry
+#define m7Work m5Shared.kem
+static u8 m7Secret[3][32];
+static u16 m7Step=0,m7Mode=0,m7Busy=0,m7KeyOK=0,m7EncOK=0,m7DecOK=0,m7Equal=0,m7Modified=0,m7Page=0,m7Stack[3];
+static u32 m7Times[3];
+static void m7_show(void);
+static void m7_input(u16 pressed);
+static void m7_end(void);
 static KeyView m6State,m6Pose;
 static u16 m6UI=0,m6Focus=0,m6Cached=0,m6Need=0,m6Target=0,m6WantInspect=0,m6Erase=0;
 static void m6_show(void);
@@ -60,8 +79,12 @@ static void m5_input(u16 pressed);
 static void m5_end(void);
 static PolyVector polyData;
 static Polynomial polyResult;
-static PolyWorkspace polyWorkspace;
-static u8 polyEncoded[384];
+/* M3 arithmetic scratch and M7 ciphertext have disjoint view lifetimes.
+ * Keep the generated ciphertext stable throughout all M7 result/export pages. */
+static union { struct { PolyWorkspace workspace;u8 encoded[384]; } arithmetic;u8 cipher[768]; } viewScratch;
+#define polyWorkspace viewScratch.arithmetic.workspace
+#define polyEncoded viewScratch.arithmetic.encoded
+#define m7Cipher viewScratch.cipher
 static InspectorPose inspector={0,0,0,0,12,5,3,5},inspectorPose;
 static u16 polyChecked=0,polyFailure=0;
 static u32 polyTicks,polyOverhead,polyTimerCheck;
@@ -182,12 +205,13 @@ static void root_menu(void)
     VDP_fillTileMapRect(BG_A,0,0,0,40,28);
     VDP_drawText("Cryptogenesis",1,0);VDP_drawText("BUILD " BUILD_ID,1,1);
     VDP_drawText("Cryptogenesis laboratory",6,4);
-    for(i=(u16)(rootChoice<7 ? 0 : 7);i<(rootChoice<7 ? 7 : 12);i++) { u16 row=(u16)(7+(i%7)*2);VDP_drawText(rootNames[i],6,row);VDP_drawText(i==rootChoice ? ">" : " ",3,row); }
+    for(i=(u16)(rootChoice<7 ? 0 : 7);i<(rootChoice<7 ? 7 : 14);i++) { u16 row=(u16)(7+(i%7)*2);VDP_drawText(rootNames[i],6,row);VDP_drawText(i==rootChoice ? ">" : " ",3,row); }
     VDP_drawText(rootChoice<7 ? "Page 1/2: DOWN after last for M4-5" : "Page 2/2: UP before first for M0-3",1,24);
     VDP_drawText("UP/DOWN select A enter B resume",1,22);
 }
 static void geometry_screen(void)
 {
+    if(view==13) { m8_screen();return; }
     if(view==11) { m6_show();return; }
     if(view>=7) { m4_screen();return; }
     if(view>=4) { arithmetic_screen();return; }
@@ -224,7 +248,8 @@ static void start_pose(void)
 {
     started=vtimer;gap=0;response=0;lastPoll=vtimer;
     poseKind=kind;poseAngle=angle;posePlane=plane;poseLattice=lattice;
-    if(view==11) { m6Pose=m6State;if(m6Pose.mode==2 || m6Pose.mode==3) key_orbit_cache(&projected,&m6Data,&m6Pose); }
+    if(view==13) m8_prepare();
+    else if(view==11) { m6Pose=m6State;if(m6Pose.mode==2 || m6Pose.mode==3) key_orbit_cache(&projected,&m6Data,&m6Pose); }
     else if(view>=7) m4_prepare();
     else if(view>=4) inspectorPose=inspector;
     else if(view!=1) { geo_mesh(&mesh,kind);geo_cache(&mesh,&projected,angle,plane,10); }
@@ -248,6 +273,7 @@ static void geometry_step(void)
         end=(u16)(work+64);for(i=work;i<end;i++) plot_copy_tile(&surface,&drawing,i);
         work=end;done=(u16)(work==512);return;
     }
+    if(view==13) { m8_draw();return; }
     if(view==11) {
         u16 limit=(u16)(m6Pose.mode==4 ? 256 : 64);end=(u16)(work+4);if(end>limit) end=limit;
         for(i=work;i<end;i++) { if(m6Pose.mode==2 || m6Pose.mode==3) key_orbit_draw(&drawing,&projected,&m6Pose,i);else key_geometry_draw(&drawing,&m6Data,&m6Pose,m5Digest,i); }
@@ -548,7 +574,7 @@ static void m4_checks(void)
 /* Deterministic public lab session. One replayed snapshot; no secret history. */
 static void m5_end(void)
 {
-    lab_clear(&m5Work,sizeof(m5Work));lab_clear(m5Ek,sizeof(m5Ek));lab_clear(m5Dk,sizeof(m5Dk));
+    lab_clear(&m5Shared,sizeof(m5Shared));lab_clear(m5Ek,sizeof(m5Ek));lab_clear(m5Dk,sizeof(m5Dk));
     lab_clear(m5Digest,sizeof(m5Digest));lab_clear(&m4Snapshot,sizeof(m4Snapshot));m5Checked=0;
 }
 static void m5_hex(const u8 *p,u16 x,u16 y)
@@ -744,6 +770,254 @@ static void m6_input(u16 pressed)
     if(pressed&(BUTTON_DIR|BUTTON_C)) requested=1;
 }
 
+static void m7_fingerprint(const u8 *hash,u16 x,u16 y)
+{
+    u16 i,j;char row[17];m5_hex(hash,x,y);
+    for(i=0;i<4;i++) { for(j=0;j<16;j++) { u16 bit=(u16)(i*16+j);row[j]=(hash[bit/8]&(0x80u>>(bit%8))) ? '#' : '.'; }row[16]=0;VDP_drawText(row,x,(u16)(y+1+i)); }
+}
+static void m7_end(void)
+{
+    m5_end();m6Cached=0;lab_clear(m7Cipher,sizeof(m7Cipher));lab_clear(m7Secret,sizeof(m7Secret));m7Step=0;m7Mode=0;m7KeyOK=0;m7EncOK=0;m7DecOK=0;m7Equal=0;m7Modified=0;
+    { u16 i;for(i=0;i<3;i++) { m7Times[i]=0;m7Stack[i]=0; } }
+}
+static void m7_show(void)
+{
+    u16 i;menu=0;for(i=1;i<16;i++) PAL_setColor((u16)(16+i),0);
+    VDP_fillTileMapRect(BG_A,0,0,0,40,28);VDP_drawText("Cryptogenesis / ML-KEM-512",1,0);VDP_drawText("BUILD " BUILD_ID,1,1);
+    VDP_drawText("DETERMINISTIC DISPOSABLE LAB",1,3);VDP_drawText("KEM-ACVP-1-1",1,4);
+    if(m7Busy) { VDP_drawText("COMPUTING: please wait",1,7);return; }
+    if(m7Mode==2) {
+        char row[33];static const char hex[]="0123456789ABCDEF";u16 j,k;
+        VDP_drawText("GENERATED CIPHERTEXT HEX PAGE",1,6);number(m7Page,32,6,1);VDP_drawText("/5",33,6);
+        for(i=0;i<8;i++) { for(j=0;j<16;j++) { k=(u16)(m7Page*128+i*16+j);row[2*j]=hex[m7Cipher[k]>>4];row[2*j+1]=hex[m7Cipher[k]&15]; }row[32]=0;VDP_drawText(row,3,(u16)(9+i)); }
+        VDP_drawText("L/R page B return START end",1,25);return;
+    }
+    if(m7Mode==1) {
+        VDP_drawText("MODIFIED FIXTURE / BYTE17 XOR80",1,7);
+        VDP_drawText("RETURNED SECRET / KNOWN ANSWER",1,10);
+        VDP_drawText(m7Modified ? "32/32 PASS" : "FAIL",10,12);
+        VDP_drawText("Independent full32-byte expectation",1,15);
+        VDP_drawText("This is a fixture self-test",1,17);
+        VDP_drawText("Photograph; B valid results",1,24);VDP_drawText("START end and clear",1,26);return;
+    }
+    VDP_drawText("1 GENERATE",1,6);VDP_drawText(m7Step>=1 ? (m7KeyOK ? "KEYS PASS" : "FAIL") : "WAIT",22,6);
+    VDP_drawText("2 ENCAPSULATE",1,7);VDP_drawText(m7Step>=2 ? (m7EncOK ? "C768 K32 PASS" : "FAIL") : "WAIT",22,7);
+    VDP_drawText("3 HOST-CIPHER DECAP",1,8);VDP_drawText(m7Step>=3 ? (m7DecOK ? "K32 PASS" : "FAIL") : "WAIT",22,8);
+    VDP_drawText("4 FULL32 COMPARE",1,9);VDP_drawText(m7Step>=4 ? (m7Equal ? "32/32 MATCH" : "FAIL") : "WAIT",22,9);
+    VDP_drawText("RAW VB: KEYGEN / ENCAP / DECAP",1,11);
+    for(i=0;i<3;i++) { number(m7Times[i],(u16)(1+i*12),12,8);number(m7Stack[i],(u16)(1+i*12),14,5); }
+    VDP_drawText("STACK HIGH-WATER /2560",1,13);
+    VDP_drawText("ENC SHA3-256/8B",1,16);VDP_drawText("DEC SHA3-256/8B",21,16);
+    if(m7Step>=4 && m7Equal) { m7_fingerprint(m5Digest,1,17);m7_fingerprint(m5Digest+32,21,17); }
+    VDP_drawText("WS gen3626 enc/dec4458 FREE",1,23);number(MEM_getFree(),30,23,5);
+    VDP_drawText(m7Step>=4 ? "DONE: photograph stage results" : "A executes the next stage",1,24);
+    VDP_drawText("C modified test RIGHT ciphertext",1,25);VDP_drawText("B/START end session and clear",1,26);
+}
+static void m7_execute(u16 modified)
+{
+    u32 t;int status;
+    m7Busy=1;m7_show();SYS_doVBlankProcess();DMA_waitCompletion();
+    if(modified) {
+        /* Test harness mutates a known public fixture, not an API validity flag. */
+        m7Cipher[17]^=0x80;
+        status=kem_decaps(m7Secret[2],32,m5Dk,1632,m7Cipher,768,&m7Work);
+        m7Modified=(u16)(status==0 && lab_compare(m7Secret[2],m07_modified_k,32)==32);
+        /* Restore actual generated ciphertext deterministically (verified full
+         * bytes before mutation); export remains the actual generated buffer. */
+        m7Cipher[17]^=0x80;m7Mode=1;
+    } else if(m7Step==0) {
+        m5_end();m6Cached=0;m5Fixture=0;t=vtimer;
+        lab_keygen(m5Ek,m5Dk,m05_fixtures[0].d,m05_fixtures[0].z,&m5Work);m7Times[0]=vtimer-t;
+        m7KeyOK=(u16)(lab_compare(m5Ek,m05_fixtures[0].ek,800)==800 && lab_compare(m5Dk,m05_fixtures[0].dk,1632)==1632);m7Step=1;
+    } else if(m7Step==1) {
+        t=vtimer;status=kem_encaps(m7Cipher,768,m7Secret[0],32,m5Ek,800,m07_m,32,&m7Work);m7Times[1]=vtimer-t;
+        m7EncOK=(u16)(status==0 && lab_compare(m7Cipher,m07_c,768)==768 && lab_compare(m7Secret[0],m07_k,32)==32);m7Step=2;
+    } else if(m7Step==2) {
+        t=vtimer;status=kem_decaps(m7Secret[1],32,m5Dk,1632,m07_c,768,&m7Work);m7Times[2]=vtimer-t;
+        m7DecOK=(u16)(status==0 && lab_compare(m7Secret[1],m07_k,32)==32);m7Step=3;
+    } else {
+        m7Equal=(u16)(lab_compare(m7Secret[0],m7Secret[1],32)==32 && m7EncOK && m7DecOK);
+        if(m7Equal) { sponge_hash(&m4Work.sponge,0,SPONGE_BACKEND,m5Digest,32,m7Secret[0],32);sponge_hash(&m4Work.sponge,0,SPONGE_BACKEND,m5Digest+32,32,m7Secret[1],32);lab_clear(&m4Work,sizeof(m4Work)); }
+        m7Step=4;
+    }
+    if(!modified && m7Step<=3) m7Stack[m7Step-1]=stack_watermark();
+    m7Busy=0;m7_show();lastPoll=vtimer;
+}
+static void m7_input(u16 pressed)
+{
+    if(pressed&BUTTON_START) { m7_end();root_menu();return; }
+    if(m7Mode==1) { if(pressed&BUTTON_B) { m7Mode=0;m7_show(); }return; }
+    if(m7Mode==2) {
+        if(pressed&BUTTON_LEFT) m7Page=(u16)((m7Page+5)%6);
+        if(pressed&BUTTON_RIGHT) m7Page=(u16)((m7Page+1)%6);
+        if(pressed&BUTTON_B) m7Mode=0;
+        if(pressed) m7_show();return;
+    }
+    if(pressed&BUTTON_B) { m7_end();root_menu(); }
+    else if(pressed&BUTTON_A) m7_execute(0);
+    else if((pressed&BUTTON_C) && m7Step>=4) m7_execute(1);
+    else if((pressed&BUTTON_RIGHT) && m7Step>=2) { m7Mode=2;m7Page=0;m7_show(); }
+}
+
+static const char *m8Names[8]={"B6 CUBE / FIG6","B6 STRIP / FIG7","B6 SIGNED ROOTS","E6 ROOTS / FIG2d","F4 ROOTS / CP12","E8 ROOTS / CP30","SCALAR LWE","NEAREST LATTICE POINT"};
+static u16 m8_object(u16 item) { return (u16)(item<2 ? 0 : item-1); }
+static void m8_defaults(void)
+{
+    m8State.item=m8Select;m8State.step=0;m8State.scale=(u16)(m8Select==0 ? 48 : m8Select==1 ? 24 : 32);m8State.edges=1;
+    m8State.lwe.a=5;m8State.lwe.s=3;m8State.lwe.e=1;m8State.lwe.q=17;m8State.x=27;m8State.y=14;m8State.equivalent=0;m8Focus=0;
+}
+static void m8_menu(void)
+{
+    u16 i;m8Menu=1;menu=0;timingShown=1;
+    for(i=1;i<16;i++) PAL_setColor((u16)(16+i),0);
+    VDP_fillTileMapRect(BG_A,0,0,0,40,28);VDP_drawText("Cryptogenesis / Coxeter and lattices",1,0);VDP_drawText("BUILD " BUILD_ID,1,1);
+    for(i=0;i<8;i++) { VDP_drawText(m8Names[i],5,(u16)(5+2*i));VDP_drawText(i==m8Select ? ">" : " ",2,(u16)(5+2*i)); }
+    VDP_drawText("UP/DOWN select A enter B root",1,24);VDP_drawText("Reference geometry, not ML-KEM",1,26);
+}
+static void m8_screen(void)
+{
+    u16 i;menu=0;uiDirty=1;PAL_setPalette(PAL1,colors,CPU);
+    VDP_fillTileMapRect(BG_A,0,0,0,40,28);VDP_drawText("Cryptogenesis / Coxeter and lattices",1,0);VDP_drawText("BUILD " BUILD_ID,1,1);VDP_drawText(m8Names[m8Pose.item],1,2);
+    VDP_drawText("STACK",1,4);VDP_drawText("/2560",12,4);VDP_drawText("FREE",22,4);
+    if(m8Pose.item<6) {
+        VDP_drawText("STEP",1,3);number(m8Pose.step,6,3,2);VDP_drawText("PX/U",12,3);number(m8Pose.scale,17,3,2);
+        VDP_drawText("CAP",23,3);number(m8Pose.item==1 ? 64 : 256,27,3,3);
+        if(m8Pose.item==1) VDP_drawText("Z6 [-1,1]^6 CLOSED PERP CUBE WINDOW",1,26);
+        else VDP_drawText(m8Pose.item==5 ? "E8-CP30-1 separate30-fold plane" : m8Pose.item==3 ? "E6-CP12-1 finite roots; not weights" : m8Pose.item==4 ? "F4-CP12-1 finite roots" : "B6-CP12-1 orthonormal plane",1,26);
+        VDP_drawText("L/R action U/D zoom A reset C edges",1,27);
+    } else if(m8Pose.item==6) {
+        const ToyLwe *t=&m8Pose.lwe;static const char *fields[4]={"a","s","e","q"};u32 mask=toy_candidates(t);u16 count=0;
+        VDP_drawText("q",1,3);number(t->q,3,3,2);VDP_drawText("a",7,3);number(t->a,9,3,2);VDP_drawText("s",13,3);number(t->s,15,3,2);VDP_drawText("e",19,3);signed_number(t->e,21,3);VDP_drawText("EDIT",29,3);VDP_drawText(fields[m8Focus],34,3);
+        for(i=0;i<2;i++) {
+            u16 row=(u16)(6+2*i),a=(u16)((t->a+i)%t->q);
+            VDP_drawText("a",1,row);number(a,3,row,2);VDP_drawText("b",8,row);number(toy_b(t,i,1),10,row,2);VDP_drawText("free",16,row);number(toy_b(t,i,0),22,row,2);VDP_drawText("raw",28,row);signed_number((s16)(a*t->s+t->e),32,row);
+        }
+        VDP_drawText("Residual bound +/-",1,10);number((u16)(t->e<0 ? -t->e : t->e),21,10,1);
+        VDP_drawText("Candidate s fitting BOTH samples:",1,12);
+        for(i=0;i<t->q;i++) if(mask&((u32)1u<<i)) { number(i,(u16)(2+3*(count%10)),(u16)(14+count/10),2);count++; }
+        VDP_drawText("COUNT",1,17);number(count,7,17,2);VDP_drawText("cyan free / amber noisy",1,21);
+        VDP_drawText("C field D-pad +/- A defaults",1,26);VDP_drawText("B/START labs; LWE parameters only",1,27);
+    } else {
+        s16 n[4];u16 d=toy_nearest(m8Pose.x,m8Pose.y,m8Pose.equivalent,n);
+        VDP_drawText("Q",1,3);signed_number(m8Pose.x,3,3);signed_number(m8Pose.y,9,3);VDP_drawText("NN",16,3);signed_number(n[2],19,3);signed_number(n[3],25,3);
+        VDP_drawText("Nearest i,j",1,21);signed_number(n[0],13,21);signed_number(n[1],19,21);VDP_drawText("D2",26,21);number(d,30,21,4);
+        VDP_drawText(m8Pose.equivalent ? "B1(20,0) B2(26,18) SAME LATTICE" : "B1(20,0) B2(6,18) SEARCH +/-4",1,26);
+        VDP_drawText("D-pad query C basis A reset B labs",1,27);
+    }
+    VDP_drawText("Q",1,22);VDP_drawText("PEAK",7,22);VDP_drawText("BMAX",17,22);
+    VDP_drawText("BYTES",1,23);VDP_drawText("FRAMES",17,23);
+    VDP_drawText("ACK",1,24);VDP_drawText("GAP",12,24);VDP_drawText("FAIL",24,24);
+}
+static void m8_counts(void)
+{
+    if(m8Pose.item<6 && !m8Menu) {
+        VDP_drawText("POINTS",1,21);number(m8Points,8,21,3);VDP_drawText("EDGES",15,21);number(m8Pose.edges ? m8Edges : 0,21,21,3);
+        VDP_drawText(m8Pose.item==1 ? "729 tested" : "finite",27,21);
+    }
+}
+static void m8_cross(s16 x,s16 y,u8 color)
+{
+    plot_line(&drawing,(s16)(x-2),y,(s16)(x+2),y,color);plot_line(&drawing,x,(s16)(y-2),x,(s16)(y+2),color);
+}
+static void m8_prepare(void)
+{
+    u16 i;m8Pose=m8State;m8Points=0;m8Edges=0;m8Phase=0;
+    if(m8Pose.item==0) {
+        s16 q[8],r[8];geo_mesh(&mesh,2);
+        for(i=0;i<64;i++) { cox_vertex(0,i,q);cox_action(0,m8Pose.step,q,r);cox_project(0,r,m8Pose.scale,projected.xy[i]); }
+        m8Points=64;m8Edges=192;
+    } else if(m8Pose.item>1 && m8Pose.item<6) m8Points=cox_count(m8_object(m8Pose.item));
+    else if(m8Pose.item==6) m8Points=2;else if(m8Pose.item==7) m8Points=81;
+}
+static void m8_draw(void)
+{
+    u16 i,end,limit;s16 q[8],r[8],xy[2];
+    if(m8Pose.item==0) {
+        end=(u16)(work+8);if(end>256) end=256;
+        for(i=work;i<end;i++) if(i<192) { if(m8Pose.edges) { u16 a=mesh.edge[i][0],b=mesh.edge[i][1];plot_line(&drawing,projected.xy[a][0],projected.xy[a][1],projected.xy[b][0],projected.xy[b][1],1); } }
+        else plot_point(&drawing,projected.xy[i-192][0],projected.xy[i-192][1],2);
+        work=end;if(work==256) { m8_cross(projected.xy[0][0],projected.xy[0][1],3);stage=2;work=0; }return;
+    }
+    if(m8Pose.item==1) {
+        if(m8Phase==0) {
+            end=(u16)(work+8);if(end>729) end=729;
+            for(i=work;i<end;i++) {
+                cox_candidate(i,q);if(!cox_window(q)) continue;
+                cox_action(0,m8Pose.step,q,r);if(!cox_window(r)) { failures++;continue; }
+                if(m8Points>=64) { failures++;continue; }
+                { u16 j;for(j=0;j<8;j++) mesh.vertex[m8Points][j]=r[j]; }
+                cox_project(0,r,m8Pose.scale,projected.xy[m8Points]);m8Points++;
+            }
+            work=end;if(work==729) { m8Phase=1;work=0; }return;
+        }
+        if(m8Phase==1) {
+            limit=(u16)(m8Points*m8Points);end=(u16)(work+32);if(end>limit) end=limit;
+            for(i=work;i<end;i++) {
+                u16 a=(u16)(i/m8Points),b=(u16)(i%m8Points),j,d=0;if(a>=b) continue;
+                for(j=0;j<6;j++) { s16 t=(s16)(mesh.vertex[a][j]-mesh.vertex[b][j]);d=(u16)(d+(t<0 ? -t : t)); }
+                if(d==2) { m8Edges++;if(m8Pose.edges) plot_line(&drawing,projected.xy[a][0],projected.xy[a][1],projected.xy[b][0],projected.xy[b][1],1); }
+            }
+            work=end;if(work==limit) { m8Phase=2;work=0; }return;
+        }
+        end=(u16)(work+8);if(end>m8Points) end=m8Points;for(i=work;i<end;i++) plot_point(&drawing,projected.xy[i][0],projected.xy[i][1],2);
+        work=end;if(work==m8Points) { stage=2;work=0; }return;
+    }
+    if(m8Pose.item<6) {
+        u16 o=m8_object(m8Pose.item);end=(u16)(work+4);if(end>m8Points) end=m8Points;
+        for(i=work;i<end;i++) { cox_vertex(o,i,q);cox_action(o,m8Pose.step,q,r);cox_project(o,r,m8Pose.scale,xy);plot_point(&drawing,xy[0],xy[1],2); }
+        work=end;if(work==m8Points) { cox_vertex(o,0,q);cox_action(o,m8Pose.step,q,r);cox_project(o,r,m8Pose.scale,xy);m8_cross(xy[0],xy[1],3);stage=2;work=0; }return;
+    }
+    if(m8Pose.item==6) {
+        if(work<2) {
+            u16 sample=work;const ToyLwe *v=&m8Pose.lwe;s16 x=(s16)(40+sample*120),a=(s16)toy_b(v,sample,0),b=(s16)toy_b(v,sample,1);
+            for(i=0;i<12;i++) { plot_line(&drawing,(s16)(x+i),120,(s16)(x+i),(s16)(120-3*a),1);plot_line(&drawing,(s16)(x+20+i),120,(s16)(x+20+i),(s16)(120-3*b),2); }work++;return;
+        }stage=2;work=0;return;
+    }
+    end=(u16)(work+8);if(end>81) end=81;
+    for(i=work;i<end;i++) { s16 a=(s16)((s16)(i/9)-4),b=(s16)((s16)(i%9)-4);plot_point(&drawing,(s16)(128+20*a+6*b),(s16)(64-18*b),1); }
+    work=end;if(work==81) {
+        s16 n[4],bx=(s16)(6+20*m8Pose.equivalent);(void)toy_nearest(m8Pose.x,m8Pose.y,m8Pose.equivalent,n);
+        plot_line(&drawing,128,64,148,64,3);plot_line(&drawing,148,64,(s16)(148+bx),46,3);plot_line(&drawing,(s16)(148+bx),46,(s16)(128+bx),46,3);plot_line(&drawing,(s16)(128+bx),46,128,64,3);
+        m8_cross((s16)(128+n[2]),(s16)(64-n[3]),2);m8_cross((s16)(128+m8Pose.x),(s16)(64-m8Pose.y),3);stage=2;work=0;
+    }
+}
+static void m8_input(u16 pressed)
+{
+    if(m8Menu) {
+        if(pressed&BUTTON_UP) m8Select=(u16)((m8Select+7)%8);
+        if(pressed&(BUTTON_DOWN|BUTTON_C)) m8Select=(u16)((m8Select+1)%8);
+        if(pressed&BUTTON_A) { m8_defaults();m8Menu=0;timingShown=0;ready=1;done=1;requested=1;return; }
+        if(pressed&(BUTTON_B|BUTTON_START)) { root_menu();return; }
+        if(pressed) m8_menu();return;
+    }
+    if(pressed&(BUTTON_B|BUTTON_START)) { m8_menu();return; }
+    if(pressed&BUTTON_A) m8_defaults();
+    if(m8State.item<6) {
+        u16 order=(u16)(m8State.item==5 ? 30 : 12);
+        if(pressed&BUTTON_RIGHT) m8State.step=(u16)((m8State.step+1)%order);
+        if(pressed&BUTTON_LEFT) m8State.step=(u16)((m8State.step+order-1)%order);
+        if((pressed&BUTTON_UP) && m8State.scale<52) m8State.scale=(u16)(m8State.scale+2);
+        if((pressed&BUTTON_DOWN) && m8State.scale>8) m8State.scale=(u16)(m8State.scale-2);
+        if(pressed&BUTTON_C) m8State.edges=(u16)!m8State.edges;
+    } else if(m8State.item==6) {
+        ToyLwe *v=&m8State.lwe;s16 change=(s16)((pressed&(BUTTON_RIGHT|BUTTON_UP)) ? 1 : -1);
+        if(pressed&BUTTON_C) { m8Focus=(u16)((m8Focus+1)%4); }
+        if(pressed&BUTTON_DIR) {
+            if(m8Focus==0) v->a=lab_reduce((s16)(v->a+change),v->q);
+            else if(m8Focus==1) v->s=lab_reduce((s16)(v->s+change),v->q);
+            else if(m8Focus==2) { if(v->e+change>=-3 && v->e+change<=3) v->e=(s16)(v->e+change); }
+            else { if((s16)v->q+change>=5 && (s16)v->q+change<=23) v->q=(u16)(v->q+change);v->a=(u16)(v->a%v->q);v->s=(u16)(v->s%v->q); }
+        }
+    } else {
+        if((pressed&BUTTON_LEFT) && m8State.x>-32) m8State.x--;
+        if((pressed&BUTTON_RIGHT) && m8State.x<32) m8State.x++;
+        if((pressed&BUTTON_UP) && m8State.y<32) m8State.y++;
+        if((pressed&BUTTON_DOWN) && m8State.y>-32) m8State.y--;
+        if(pressed&BUTTON_C) m8State.equivalent=(u16)!m8State.equivalent;
+    }
+    if(pressed) requested=1;
+}
+
 int main(bool hardReset)
 {
     u16 old=0,state,pressed,i,n; u32 now,dt;
@@ -756,7 +1030,8 @@ int main(bool hardReset)
     inspector.index=0;inspector.heatmap=0;inspector.canonical=0;inspector.mode=0;
     inspector.modulus=12;inspector.factor=5;inspector.exponent=3;inspector.operand=5;
     m4Eta=2;m4Stage=0;m4Inverse=0;m4Ordinal=0;m4Checked=0;
-    m5Fixture=0;m5Checked=0;m5Mode=0;m5_end();m6Cached=0;m6Need=0;m6UI=0;m6Focus=0;
+    m8Select=0;m8Menu=1;m8Focus=0;
+    m5Fixture=0;m5Checked=0;m5Mode=0;m5_end();m7_end();m6Cached=0;m6Need=0;m6UI=0;m6Focus=0;
     inspectorPose=inspector;polyChecked=0;poly_demo(&polyData.p[0]);poly_encode12(polyEncoded,&polyData.p[0]);
     VDP_setScreenWidth320();VDP_setScreenHeight224();
     JOY_setSupport(PORT_1,JOY_SUPPORT_3BTN);
@@ -785,22 +1060,26 @@ int main(bool hardReset)
         state=JOY_readJoypad(JOY_1);pressed=state & (u16)~old;old=state;
         if(pressed) { inputAt=now;inputPending=1; }
         if(menu==2) {
-            if(pressed&BUTTON_UP) { rootChoice=(u16)((rootChoice+11)%12);root_menu(); }
-            if(pressed&(BUTTON_DOWN|BUTTON_C)) { rootChoice=(u16)((rootChoice+1)%12);root_menu(); }
+            if(pressed&BUTTON_UP) { rootChoice=(u16)((rootChoice+13)%14);root_menu(); }
+            if(pressed&(BUTTON_DOWN|BUTTON_C)) { rootChoice=(u16)((rootChoice+1)%14);root_menu(); }
             if(pressed&BUTTON_A) {
                 if(rootChoice==2) { if(view) hasScene=0;view=0;show_menu();menu_marker(); }
                 else if(rootChoice>=4) {
                     if(rootChoice>=7) {
-                        if(rootChoice==11) m6_begin();
+                        if(rootChoice==13) { view=13;hasScene=1;m8_menu(); }
+                        else if(rootChoice==12) { m7_end();view=12;hasScene=1;menu=0;timingShown=1;m7_show(); }
+                        else if(rootChoice==11) m6_begin();
                         else if(rootChoice==10) { view=10;menu=0;hasScene=1;timingShown=1;m5Checked=0;m5Mode=0;m5_screen(); }
                         else if(rootChoice==9) { view=9;menu=0;hasScene=1;timingShown=1;m4Checked=0;m4_results_screen(); }
                         else enter_geometry(rootChoice);
                     } else if(rootChoice==6) { view=6;menu=0;hasScene=1;timingShown=1;polyChecked=0;polynomial_results(); }
                     else { if(rootChoice==4) { poly_demo(&polyData.p[0]);poly_encode12(polyEncoded,&polyData.p[0]); } enter_geometry(rootChoice); }
                 } else enter_geometry((u16)(rootChoice==0 ? 1 : rootChoice==1 ? 2 : 3));
-            } else if((pressed&(BUTTON_B|BUTTON_START)) && hasScene) { if(view==11) { if(!m6Cached) m6Need=1;m6UI=0;timingShown=0;ready=1;done=1;requested=1;m6_show(); }else if(view==10) { m5Mode=0;m5_screen(); }else if(view==9) m4_results_screen();else if(view==6) polynomial_results();else if(view==3 && timingShown) timing_screen();else if(view) geometry_screen();else show_plot(); }
+            } else if((pressed&(BUTTON_B|BUTTON_START)) && hasScene) { if(view==13) m8_menu();else if(view==12) m7_show();else if(view==11) { if(!m6Cached) m6Need=1;m6UI=0;timingShown=0;ready=1;done=1;requested=1;m6_show(); }else if(view==10) { m5Mode=0;m5_screen(); }else if(view==9) m4_results_screen();else if(view==6) polynomial_results();else if(view==3 && timingShown) timing_screen();else if(view) geometry_screen();else show_plot(); }
         } else if(!menu && view) {
-            if(view==11) m6_input(pressed);
+            if(view==13) m8_input(pressed);
+            else if(view==12) m7_input(pressed);
+            else if(view==11) m6_input(pressed);
             else if(view==10) m5_input(pressed);
             else if(view==9) {
                 if(pressed&(BUTTON_B|BUTTON_START)) root_menu();
@@ -853,7 +1132,7 @@ int main(bool hardReset)
             }
         }
         if(!view) scene_queued(&scene,&surface,&batch);
-        if(!menu && view!=6 && view!=9 && view!=10 && !(view==11 && m6Need) && !timingShown && (uiDirty || pressed || (state&BUTTON_DIR) || !(now&7))) { status();uiDirty=0; }
+        if(!menu && view!=6 && view!=9 && view!=10 && !(view==11 && m6Need) && !timingShown && (uiDirty || pressed || (state&BUTTON_DIR) || !(now&7))) { status();if(view==13) m8_counts();uiDirty=0; }
         if(!menu && view==3 && ready && !batch.count && !timingDone) benchmark();
         if(!menu && view==6 && !batch.count && !plot_pending(&surface) && !polyChecked) polynomial_checks();
         if(!menu && view==11 && ready && !requested && !m6Need && m6WantInspect) {
