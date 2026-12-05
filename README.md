@@ -4,12 +4,79 @@ I’m building a post-quantum cryptography and mathematics lab for the Sega Gene
 
 ![Cryptogenesis showing live controller input in BlastEm](docs/media/m00/controller-readout.gif)
 
-## Plotter
+## Plotter and display tests
 
-Cryptogenesis has a 256 × 128 viewport with clipped lines, a movable cursor and five display tests. The captures below show the menu, drawing and finished results in BlastEm.
+### Clipped lines
 
-![Plotter walkthrough through all five display tests in BlastEm](docs/media/m01/menu-plot-cursor.gif)
+The lines stop at the viewport edges.
 
+![Lines clipping at the viewport edges in BlastEm](docs/media/m01/clipped-lines.gif)
+
+### Scattered points
+
+Cyan and amber points spread across the screen.
+
+![Scattered cyan and amber points in BlastEm](docs/media/m01/scattered-points.gif)
+
+### Dense lines
+
+Closely spaced lines build up into a grid over several frames.
+
+![Dense lines progressively forming a grid in BlastEm](docs/media/m01/dense-lines.gif)
+
+### Queue saturation
+
+The amber block stays visible as the queued tiles finish drawing.
+
+![Amber block surviving queued tile updates in BlastEm](docs/media/m01/queue-saturation.gif)
+
+### Pending view switches
+
+The earlier bands disappear, leaving a cyan border and an amber X.
+
+![Pending view switches settling to a cyan border and amber X in BlastEm](docs/media/m01/pending-view-switches.gif)
+
+## Geometry
+
+These clips show Cryptogenesis running in BlastEm.
+
+### Square and triangular lattices
+
+Switching presets shows how the rows line up in each lattice.
+
+![Square and triangular lattice presets in BlastEm](docs/media/m02/lattice-presets.gif)
+
+### Editing the basis
+
+Changing B1 and B2 reshapes the fundamental cell, and zooming makes it easier to inspect.
+
+![Editing both lattice basis vectors and zooming in BlastEm](docs/media/m02/editing-basis.gif)
+
+### Same lattice, different basis
+
+The coordinates change from (1,1) to (0,1), but the cross stays in the same place.
+
+![Changing basis and restoring it while the selected lattice point stays put in BlastEm](docs/media/m02/same-lattice.gif)
+
+### Wireframes
+
+#### 3D cubic grid
+
+Stepping through a few rotation angles makes the grid's depth visible.
+
+![3D cubic grid at several rotation angles in BlastEm](docs/media/m02/cubic-grid.gif)
+
+#### Tesseract
+
+The rotating wireframe shows a projection of the tesseract's 16 vertices and 32 edges.
+
+![Tesseract rotating through several poses and pausing in BlastEm](docs/media/m02/tesseract.gif)
+
+#### 6D cube
+
+You can rotate the 6D cube in different planes. This view shows all 64 vertices and 192 edges.
+
+![6D cube rotating in coordinate plane 1 and 2, captured in BlastEm](docs/media/m02/hypercube-rotation.gif)
 
 ## Build and run
 
@@ -20,15 +87,15 @@ sudo apt update
 sudo apt install python3 build-essential curl default-jre-headless libgl1 libx11-6
 make setup
 make host-test
-make OUT=build/m01-plotter-review
-python3 tools/play.py --rom build/m01-plotter-review/Cryptogenesis.bin
+make OUT=build/m02-release-final
+python3 tools/play.py --rom build/m02-release-final/Cryptogenesis.bin
 ```
 
-Use a fresh build output directory. To launch an existing build, run the last command again. Setup downloads the pinned toolchain and BlastEm. The verified M0 ROM remains in `build/release`.
+Setup downloads the toolchain and BlastEm. Each build needs a fresh output directory. If you’ve already built the ROM, just run the launch command above.
 
-Use arrows for the D-pad, **A / S / D** for Genesis **A / B / C**, and **Enter** for Start. Select with Up/Down, execute with A, return with B, and switch views with C. Start opens the menu or resumes the plot. Move the cursor after READY. Wait for READY, Q 0 and FAIL 0 before inspecting a finished test. Results stay visible until you leave or rerun it.
+In BlastEm, the arrow keys act as the D-pad. A, S, and D map to the Genesis A, B, and C buttons. Enter is Start.
 
-For hardware, copy this ROM to the Mega EverDrive Core microSD, safely unmount and cold-boot the console. I tested the controller ROM on my NTSC Model 1. All eight controls worked on both cold boots. The Plotter build passes the host and BlastEm tests. I still need to try it on the console.
+I tested the controller ROM on my NTSC Model 1. All eight controls worked on both cold boots. I tested the Plotter on my Genesis. I tested the M2 geometry views on my Genesis.
 
 Startup, controller polling, display routines and the built-in font come from SGDK.
 

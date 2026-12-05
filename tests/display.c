@@ -63,6 +63,19 @@ static void queues(void)
     CHECK(memcmp(p.pixels,vram,PLOT_BYTES)==0);
     for(steps=0;steps<PLOT_BYTES;steps++) CHECK(vram[steps]==0x22);
 }
+static void publication(void)
+{
+    Plot source;uint8_t saved[sizeof(q.snapshot)];
+    plot_init(&p);plot_init(&source);upload_init(&q);
+    while(plot_pending(&p)) { upload_prepare(&q,&p);upload_complete(&q); }
+    plot_point(&source,7,7,2);plot_copy_tile(&p,&source,0);
+    CHECK(plot_get(&p,7,7)==2);CHECK(plot_pending(&p)==1);
+    upload_prepare(&q,&p);memcpy(saved,q.snapshot,sizeof saved);
+    plot_point(&source,7,7,3);plot_copy_tile(&p,&source,0);
+    CHECK(memcmp(saved,q.snapshot,sizeof saved)==0);CHECK(plot_pending(&p)==1);
+    upload_complete(&q);upload_prepare(&q,&p);upload_complete(&q);
+    plot_copy_tile(&p,&source,0);CHECK(plot_pending(&p)==0);
+}
 static void scene_test(unsigned id,const char *dir)
 {
     Scene s;unsigned frames=0,x,y;int done=0;char path[512];FILE *f;
@@ -92,7 +105,7 @@ static void scene_test(unsigned id,const char *dir)
 }
 int main(int argc,char **argv)
 {
-    unsigned i;fixtures();queues();for(i=0;i<5;i++) scene_test(i,argc>1 ? argv[1] : NULL);
+    unsigned i;fixtures();queues();publication();for(i=0;i<5;i++) scene_test(i,argc>1 ? argv[1] : NULL);
     printf("M1 display: PASS, %u assertions (pixels, packing, dirty bits, queue lifetime, retry, scene replacement)\n",checks);
     return 0;
 }

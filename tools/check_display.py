@@ -68,9 +68,10 @@ class Recording:
         if self.error: raise self.error
 
 recording=None
-def tap(key,hold=0.08):
+def tap(key,hold=0.20):
+    hold=max(hold,0.20)
     if recording: recording.mark('press',key=key,hold=hold)
-    xd('keydown',key);time.sleep(hold);xd('keyup',key);time.sleep(0.08)
+    xd('keydown',key);time.sleep(hold);xd('keyup',key);time.sleep(0.20)
 # Decode the SDK's actual bitmap font, rather than relying on external OCR.
 font=subprocess.check_output(['magick',str(PROJECT/'.tools/genesis/sdk/res/image/font_default.png'),'-depth','8','rgb:-'])
 def glyph(rgb,width,cx,cy):
@@ -115,54 +116,62 @@ def selected(id):
     rgb=capture(f'selected-{id}')
     check_heading(rgb)
     assert text_is(rgb,'Display tests',7,4), 'Wrong menu heading'
-    assert text_is(rgb,'M0-PACK-1: PASS',2,26), 'Portability self-test failed'
+    assert text_is(rgb,' '*14,2,26), 'Obsolete self-test label still visible'
     assert text_is(rgb,'>',3,7+id*2), ('Wrong menu selection',id)
     for i,name in enumerate(names): assert text_is(rgb,name,6,7+i*2)
 
-names=['CLIPPED LINES','SCATTERED POINTS','DENSE LINES','QUEUE SATURATION','PENDING VIEW SWITCHES']
-xd('windowactivate','--sync',a.window);tap('Tab');time.sleep(1)
-recording=Recording();recording.start()
-try:
-    for id,name in enumerate(names):
-        recording.mark('clip-start',scene=id,name=name)
-        if id: tap('Down',0.12)
-        time.sleep(0.7);selected(id)
-        recording.mark('selection-verified',scene=id)
-        tap('a',0.12)
-        rgb=settled(id,'walk-'+str(id));check_heading(rgb)
-        assert text_is(rgb,name,1,2), 'Wrong active scene'
-        recording.mark('settled',scene=id)
-        if id==0: (a.output/'viewport.ppm').write_bytes(b'P6\n320 224\n255\n'+rgb)
-        time.sleep(2.2)
-        recording.mark('hold-complete',scene=id)
-        if id==0:
-            tap('Right',0.16);time.sleep(0.3);tap('Up',0.16);time.sleep(0.4)
-        tap('s',0.12);time.sleep(0.6)
-        selected(id)
-        recording.mark('clip-end',scene=id)
-finally:
-    recording.stop()
-recorded_frames=len(recording.frames)
-recording=None
-# Reset for exact fixtures, then exercise all eight controller inputs.
-tap('Tab');time.sleep(0.5);tap('a');settled(0,'viewport')
-def cursor_center(rgb):
-    points=[]
-    for y in range(128):
-        for xx in range(256):
-            k=((y+40)*320+xx+32)*3
-            if min(rgb[k:k+3])>200:points.append((xx,y))
-    assert len(points)==17,len(points)
-    return (sum(v[0] for v in points)//17,sum(v[1] for v in points)//17)
-for key,axis,sign in (('Left',0,-1),('Right',0,1),('Down',1,1),('Up',1,-1)):
-    before=cursor_center(capture('cursor-before'));tap(key,0.12);time.sleep(0.15)
-    after=cursor_center(capture('cursor-after'));assert (after[axis]-before[axis])*sign>0,(key,before,after)
-capture('moved-cursor');tap('s');capture('menu-return')
-tap('d');tap('a');settled(1,'points')
-# Switch again with outstanding transfers, rather than waiting for each rerun.
-tap('a',0.12);tap('Return',0.12);capture('pending-menu');tap('s',0.12);tap('d',0.12);settled(2,'dense')
-tap('a',0.12);tap('d',0.12);settled(3,'saturation')
-tap('d');settled(4,'switches')
-tap('Return');capture('start-menu');tap('s');settled(4,'resume')
-tap('Return');capture('final-menu')
-print('PASS: arrows, A/S/D, Enter; all five settled scenes and menu resume. Recorded '+str(recorded_frames)+' timestamped walkthrough frames.',flush=True)
+def display_menu():
+    tap('Tab');time.sleep(1)
+    for _ in range(2): tap('Down',0.25)
+    rgb=capture('root-selection')
+    assert text_is(rgb,'>',3,11), 'Display tests not selected in root menu'
+    tap('a',0.25);time.sleep(.5)
+
+if __name__=='__main__':
+    names=['CLIPPED LINES','SCATTERED POINTS','DENSE LINES','QUEUE SATURATION','PENDING VIEW SWITCHES']
+    xd('windowactivate','--sync',a.window);display_menu()
+    recording=Recording();recording.start()
+    try:
+        for id,name in enumerate(names):
+            recording.mark('clip-start',scene=id,name=name)
+            if id: tap('Down',0.12)
+            time.sleep(0.7);selected(id)
+            recording.mark('selection-verified',scene=id)
+            tap('a',0.12)
+            rgb=settled(id,'walk-'+str(id));check_heading(rgb)
+            assert text_is(rgb,name,1,2), 'Wrong active scene'
+            recording.mark('settled',scene=id)
+            if id==0: (a.output/'viewport.ppm').write_bytes(b'P6\n320 224\n255\n'+rgb)
+            time.sleep(2.2)
+            recording.mark('hold-complete',scene=id)
+            if id==0:
+                tap('Right',0.16);time.sleep(0.3);tap('Up',0.16);time.sleep(0.4)
+            tap('s',0.12);time.sleep(0.6)
+            selected(id)
+            recording.mark('clip-end',scene=id)
+    finally:
+        recording.stop()
+    recorded_frames=len(recording.frames)
+    recording=None
+    # Reset for exact fixtures, then exercise all eight controller inputs.
+    display_menu();tap('a');settled(0,'viewport')
+    def cursor_center(rgb):
+        points=[]
+        for y in range(128):
+            for xx in range(256):
+                k=((y+40)*320+xx+32)*3
+                if min(rgb[k:k+3])>200:points.append((xx,y))
+        assert len(points)==17,len(points)
+        return (sum(v[0] for v in points)//17,sum(v[1] for v in points)//17)
+    for key,axis,sign in (('Left',0,-1),('Right',0,1),('Down',1,1),('Up',1,-1)):
+        before=cursor_center(capture('cursor-before'));tap(key,0.12);time.sleep(0.15)
+        after=cursor_center(capture('cursor-after'));assert (after[axis]-before[axis])*sign>0,(key,before,after)
+    capture('moved-cursor');tap('s');capture('menu-return')
+    tap('d');tap('a');settled(1,'points')
+    # Switch again with outstanding transfers, rather than waiting for each rerun.
+    tap('a',0.12);tap('Return',0.12);capture('pending-menu');tap('s',0.12);tap('d',0.12);settled(2,'dense')
+    tap('a',0.12);tap('d',0.12);settled(3,'saturation')
+    tap('d');settled(4,'switches')
+    tap('Return');capture('start-menu');tap('s');settled(4,'resume')
+    tap('Return');capture('final-menu')
+    print('PASS: arrows, A/S/D, Enter; all five settled scenes and menu resume. Recorded '+str(recorded_frames)+' timestamped walkthrough frames.',flush=True)

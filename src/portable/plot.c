@@ -60,3 +60,13 @@ uint16_t plot_pending(const Plot *p)
     for(i=0;i<64;i++) for(b=0;b<8;b++) if(p->dirty[i]&(1u<<b)) n++;
     return n;
 }
+
+void plot_copy_tile(Plot *dst,const Plot *src,uint16_t tile)
+{
+    uint16_t i;uint8_t changed=0;
+    if(tile>=PLOT_TILES) return;
+    for(i=0;i<32;i++) if(dst->pixels[tile*32+i]!=src->pixels[tile*32+i]) {
+        dst->pixels[tile*32+i]=src->pixels[tile*32+i];changed=1;
+    }
+    if(changed) dirty(dst,tile);
+}

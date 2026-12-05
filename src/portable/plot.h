@@ -28,6 +28,8 @@ uint8_t plot_get(const Plot *p, uint16_t x, uint16_t y);
 void plot_tile(Plot *p, uint16_t tile, uint8_t color);
 void plot_line(Plot *p, int16_t x0, int16_t y0, int16_t x1, int16_t y1, uint8_t color);
 void plot_axes(Plot *p);
+/* Publish a rendered tile. Dirty only when the final bytes differ. */
+void plot_copy_tile(Plot *dst,const Plot *src,uint16_t tile);
 uint16_t plot_pending(const Plot *p);
 /* prepare only when previous batch has completed. Dirty bits are cleared when
  * copied; subsequent writes set them again. snapshot is immutable until complete. */

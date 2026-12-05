@@ -1,5 +1,5 @@
 TOOLCHAIN_ROOT ?= $(CURDIR)/.tools/genesis
-OUT ?= build/m01-plotter-review
+OUT ?= build/m02-release-final
 .PHONY: release host-test setup
 release:
 	python3 tools/build_rom.py --toolchain-root "$(TOOLCHAIN_ROOT)" --out "$(OUT)"
@@ -13,3 +13,6 @@ host-test:
 	mkdir -p build/host/scenes
 	$(CC) -std=c99 -pedantic -Wall -Wextra -Werror -O2 src/portable/plot.c src/portable/upload.c src/portable/scenes.c tests/display.c -o build/host/display
 	build/host/display build/host/scenes
+
+	$(CC) -std=c99 -pedantic -Wall -Wextra -Werror -O2 src/portable/plot.c src/portable/geometry.c src/portable/geometry_draw.c tests/geometry.c -lm -o build/host/geometry
+	build/host/geometry build/host/scenes
