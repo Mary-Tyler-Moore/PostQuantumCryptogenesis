@@ -90,6 +90,16 @@ The heatmap shows the same fixture and selection, with index 255 in the bottom-r
 
 ![Polynomial heatmap with coefficient 255 selected in BlastEm](docs/media/m03/coefficient-heatmap.png)
 
+## Milestone 4 - Hashing, sampling and NTT
+
+The BlastEm histogram compares sampled noise with the theoretical counts on the same scale.
+
+![Noise histogram for a deterministic eta-2 fixture in BlastEm](docs/media/m04/noise-histogram.png)
+
+You can step through NTT stages and inspect the selected butterfly's indices, twiddle and values in BlastEm.
+
+![Stepping through NTT stages and selecting a butterfly in BlastEm](docs/media/m04/ntt-stages.gif)
+
 ## Build and run
 
 From the project root on Debian 13 (x86-64):
@@ -99,15 +109,15 @@ sudo apt update
 sudo apt install python3 build-essential curl default-jre-headless libgl1 libx11-6
 make setup
 make host-test
-make OUT=build/m03-release
-python3 tools/play.py --rom build/m03-release/Cryptogenesis.bin
+make OUT=build/m04-release
+python3 tools/play.py --rom build/m04-release/Cryptogenesis.bin
 ```
 
 Setup downloads the toolchain and BlastEm. Each build needs a fresh output directory. If you’ve already built the ROM, just run the launch command above.
 
 In BlastEm, the arrow keys act as the D-pad. A, S, and D map to the Genesis A, B, and C buttons. Enter is Start.
 
-I tested the controller ROM on my NTSC Model 1. All eight controls worked on both cold boots. I tested the Plotter on my Genesis. I tested the M2 geometry views on my Genesis. The M3 build worked on my Genesis too.
+I also test each milestone on my NTSC Sega Genesis Model 1.
 
 Startup, controller polling, display routines and the built-in font come from SGDK.
 

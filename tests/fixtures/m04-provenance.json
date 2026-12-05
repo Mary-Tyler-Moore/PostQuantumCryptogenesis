@@ -1,0 +1,17 @@
+{
+  "reference": "pq-code-package/mlkem-native",
+  "tag": "v2.1.0",
+  "commit": "4d69d6b0358e678e3a694ea1bb8404a41770f68e",
+  "configuration": "portable C99 -O2, MLK_CONFIG_PARAMETER_SET=512, MLK_CONFIG_NAMESPACE_PREFIX=ref, MLK_CONFIG_NO_RANDOMIZED_API, MLK_CONFIG_SERIAL_FIPS202_ONLY; native backends disabled",
+  "license": "Apache-2.0 OR ISC OR MIT; upstream kept private, no implementation adapted",
+  "independent_checks": "Python hashlib/OpenSSL hashes and bit-count/rejection samplers; M3 int64 convolution for products",
+  "generation_commands": [
+    "cc -std=c99 -O2 -DMLK_CONFIG_PARAMETER_SET=512 -DMLK_CONFIG_NAMESPACE_PREFIX=ref -DMLK_CONFIG_NO_RANDOMIZED_API -DMLK_CONFIG_SERIAL_FIPS202_ONLY -Im04/mlkem-native-reference/mlkem m04/reference_driver.c m04/mlkem-native-reference/mlkem/mlkem_native.c -o m04/reference-driver",
+    "m04/reference-driver > m04/reference-results.json",
+    "python3 m04/generate_fixtures.py"
+  ],
+  "fixture_id": "M4-SEED-00-1F / nonce 0,1",
+  "hash_message": "byte i=(197*i+11) mod256, lengths 0/71/72/73/135/136/137/167/168/169",
+  "fixture_sha256": "6e5ed17ba2a77badf4fd4fdc2845edaf8de3fbc32bf6b6a6920835f7c6fac568",
+  "header_sha256": "0433189245d1467aac9b816e70b19610dc06161ea19c49b85088f4f7773b474e"
+}

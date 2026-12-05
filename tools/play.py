@@ -3,7 +3,7 @@ import argparse,os,shutil
 from pathlib import Path
 PROJECT=Path(__file__).resolve().parents[1]
 p=argparse.ArgumentParser(description=__doc__)
-p.add_argument('--rom',type=Path,default=PROJECT/'build/m03-release/Cryptogenesis.bin')
+p.add_argument('--rom',type=Path,default=PROJECT/'build/m04-release/Cryptogenesis.bin')
 p.add_argument('--emulator-dir',type=Path,default=PROJECT/'.tools/genesis/blastem64-1.0.0')
 p.add_argument('--captures',type=Path,default=PROJECT/'build/captures')
 a=p.parse_args();rom=a.rom.resolve();assert rom.is_file()
