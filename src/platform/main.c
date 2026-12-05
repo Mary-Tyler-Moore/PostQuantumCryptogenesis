@@ -4,6 +4,7 @@
 #include "portable/inspector.h"
 #include "portable/m04_display.h"
 #include "portable/keygen.h"
+#include "portable/key_geometry.h"
 #include "portable/m05_fixtures.h"
 #include "portable/m04_fixtures.h"
 #include "portable/polynomial_fixture.h"
@@ -31,7 +32,7 @@ static u32 settledAt,bench[5],timerValidation,drainStarted,drainFrames;
 static Mesh mesh;
 static Projection projected;
 static Lattice lattice,poseLattice;
-static const char *rootNames[11]={"Lattice","Cube","Display tests","6D timing","Polynomial inspector","Modular lab","Polynomial tests/time","Noise histogram","NTT inspector","M4 tests/timing","ML-KEM-512 key generation"};
+static const char *rootNames[12]={"Lattice","Cube","Display tests","6D timing","Polynomial inspector","Modular lab","Polynomial tests/time","Noise histogram","NTT inspector","M4 tests/timing","ML-KEM-512 key generation","Key geometry"};
 static M04Workspace m4Work;
 static NttPolynomial m4Snapshot;
 static NoiseHistogram m4Histogram;
@@ -40,7 +41,16 @@ static M04Result m4Result;
 static u16 m4Eta=2,m4Stage=0,m4Inverse=0,m4Ordinal=0,m4PoseEta=2,m4PoseStage=0,m4PoseInverse=0,m4PoseOrdinal=0,m4Checked=0;
 static u32 m4Bench[5],m4Timer;
 static volatile u32 m4Sum[2],m4Consumed;
-static KeygenWorkspace m5Work;
+static union { KeygenWorkspace keygen;KeyGeometry geometry; } m5Shared;
+#define m5Work m5Shared.keygen
+#define m6Data m5Shared.geometry
+static KeyView m6State,m6Pose;
+static u16 m6UI=0,m6Focus=0,m6Cached=0,m6Need=0,m6Target=0,m6WantInspect=0,m6Erase=0;
+static void m6_show(void);
+static void m6_begin(void);
+static void m6_run(void);
+static void m6_input(u16 pressed);
+static u16 m6_keys(void);
 static u8 m5Ek[800],m5Dk[1632],m5Digest[64];
 static u16 m5Fixture=0,m5Checked=0,m5Mode=0,m5Stage=4,m5Component=0,m5Row=0,m5Column=1,m5Index=0,m5EkMatch=0,m5DkMatch=0;
 static u32 m5Times[4];
@@ -172,12 +182,13 @@ static void root_menu(void)
     VDP_fillTileMapRect(BG_A,0,0,0,40,28);
     VDP_drawText("Cryptogenesis",1,0);VDP_drawText("BUILD " BUILD_ID,1,1);
     VDP_drawText("Cryptogenesis laboratory",6,4);
-    for(i=(u16)(rootChoice<7 ? 0 : 7);i<(rootChoice<7 ? 7 : 11);i++) { u16 row=(u16)(7+(i%7)*2);VDP_drawText(rootNames[i],6,row);VDP_drawText(i==rootChoice ? ">" : " ",3,row); }
+    for(i=(u16)(rootChoice<7 ? 0 : 7);i<(rootChoice<7 ? 7 : 12);i++) { u16 row=(u16)(7+(i%7)*2);VDP_drawText(rootNames[i],6,row);VDP_drawText(i==rootChoice ? ">" : " ",3,row); }
     VDP_drawText(rootChoice<7 ? "Page 1/2: DOWN after last for M4-5" : "Page 2/2: UP before first for M0-3",1,24);
     VDP_drawText("UP/DOWN select A enter B resume",1,22);
 }
 static void geometry_screen(void)
 {
+    if(view==11) { m6_show();return; }
     if(view>=7) { m4_screen();return; }
     if(view>=4) { arithmetic_screen();return; }
     menu=0;uiDirty=1;PAL_setPalette(PAL1,colors,CPU);
@@ -213,7 +224,8 @@ static void start_pose(void)
 {
     started=vtimer;gap=0;response=0;lastPoll=vtimer;
     poseKind=kind;poseAngle=angle;posePlane=plane;poseLattice=lattice;
-    if(view>=7) m4_prepare();
+    if(view==11) { m6Pose=m6State;if(m6Pose.mode==2 || m6Pose.mode==3) key_orbit_cache(&projected,&m6Data,&m6Pose); }
+    else if(view>=7) m4_prepare();
     else if(view>=4) inspectorPose=inspector;
     else if(view!=1) { geo_mesh(&mesh,kind);geo_cache(&mesh,&projected,angle,plane,10); }
     work=0;stage=0;done=0;ready=0;requested=0;bytes=0;elapsed=0;peak=0;back=0;failures=0;drainFrames=0;
@@ -236,7 +248,11 @@ static void geometry_step(void)
         end=(u16)(work+64);for(i=work;i<end;i++) plot_copy_tile(&surface,&drawing,i);
         work=end;done=(u16)(work==512);return;
     }
-    if(view>=7) {
+    if(view==11) {
+        u16 limit=(u16)(m6Pose.mode==4 ? 256 : 64);end=(u16)(work+4);if(end>limit) end=limit;
+        for(i=work;i<end;i++) { if(m6Pose.mode==2 || m6Pose.mode==3) key_orbit_draw(&drawing,&projected,&m6Pose,i);else key_geometry_draw(&drawing,&m6Data,&m6Pose,m5Digest,i); }
+        work=end;if(work==limit) { stage=2;work=0; }
+    } else if(view>=7) {
         u16 limit=(u16)(view==7 ? 7 : 256);
         end=(u16)(work+(view==7 ? 1 : 8));if(end>limit) end=limit;
         for(i=work;i<end;i++) { if(view==7) noise_draw(&drawing,&m4Histogram,i);else ntt_draw(&drawing,&m4Snapshot,&m4Butterfly,i); }
@@ -563,7 +579,7 @@ static void m5_screen(void)
         VDP_drawText("DRAW VB",1,18);
         VDP_drawText("STACK",1,20);number(stack_watermark(),7,20,4);VDP_drawText("/2560 FREE",12,20);number(MEM_getFree(),24,20,5);
         VDP_drawText("DONE: photograph results",1,22);
-        VDP_drawText("A inspect C next fixture",1,25);VDP_drawText("B/START end session and clear",1,26);
+        VDP_drawText("A inspect C next fixture DOWN geometry",1,25);VDP_drawText("B/START end session and clear",1,26);
         m5Times[3]=vtimer-t;number(m5Times[3],24,18,8);
     } else {
         VDP_drawText(stages[m5Stage],1,6);
@@ -581,6 +597,7 @@ static void m5_screen(void)
 }
 static void m5_replay(void)
 {
+    m6Cached=0;
     VDP_drawText("REPLAYING FIXTURE...",1,21);SYS_doVBlankProcess();DMA_waitCompletion();
     keygen_snapshot(&m4Snapshot,m5Stage,m5Component,m5Row,m5Column,m05_fixtures[m5Fixture].d,&m5Work);
     m5_screen();lastPoll=vtimer;
@@ -599,6 +616,7 @@ static void m5_input(u16 pressed)
 {
     if(pressed&BUTTON_START) { m5_end();root_menu();return; }
     if(!m5Mode) {
+        if(pressed&BUTTON_DOWN) { m6_begin();return; }
         if(pressed&BUTTON_B) { m5_end();root_menu(); }
         else if(pressed&BUTTON_C) { m5_end();m5Fixture=(u16)((m5Fixture+1)%3);m5_screen(); }
         else if(pressed&BUTTON_A) { m5Mode=1;m5Stage=4;m5Row=0;m5Column=1;m5Index=0;m5Component=0;m5_replay(); }
@@ -614,6 +632,118 @@ static void m5_input(u16 pressed)
     }
 }
 
+static u16 m6_keys(void)
+{
+    const KeygenFixture *f=&m05_fixtures[m5Fixture];
+    m5EkMatch=lab_compare(m5Ek,f->ek,800);m5DkMatch=lab_compare(m5Dk,f->dk,1632);
+    return (u16)(m5EkMatch==800 && m5DkMatch==1632);
+}
+static void m6_begin(void)
+{
+    view=11;hasScene=1;menu=0;m6UI=0;timingShown=0;m6WantInspect=0;
+    key_view_default(&m6State);m6Pose=m6State;m6Target=m5Fixture;
+    if(!m6Cached) m6Need=1;
+    ready=1;done=1;requested=1;m6_show();
+}
+static void m6_header(void)
+{
+    VDP_drawText("Cryptogenesis / Key geometry",1,0);VDP_drawText("BUILD " BUILD_ID,1,1);
+    VDP_drawText(m05_fixtures[m5Fixture].id,1,2);
+}
+static void m6_show(void)
+{
+    static const char *modes[6]={"GROUP8 OVERLAY","GROUP8 SIDE BY SIDE","ORBIT 256D","ORBIT 512D","RAD1 COEFF ENCODING","FP1 KEY ENCODING"};
+    u16 i;menu=0;uiDirty=1;
+    VDP_fillTileMapRect(BG_A,0,0,0,40,28);m6_header();
+    if(m6Need) { for(i=1;i<16;i++) PAL_setColor((u16)(16+i),0);VDP_drawText("Generating fixture: please wait",1,6);return; }
+    if(m6UI==2) {
+        u16 point=m6State.point,comp=(u16)(point/32),start=(u16)((point%32)*8);
+        for(i=1;i<16;i++) PAL_setColor((u16)(16+i),0);
+        VDP_drawText("DISPOSABLE LAB / COEFF CENTERED",1,4);
+        VDP_drawText("LAYER",1,5);number(m6State.layer+1,7,5,1);VDP_drawText("POINT",12,5);number(point,18,5,2);
+        for(i=0;i<8;i++) {
+            VDP_drawText("COMP",1,(u16)(7+i));number(comp,6,(u16)(7+i),1);
+            VDP_drawText("INDEX",10,(u16)(7+i));number(start+i,16,(u16)(7+i),3);
+            VDP_drawText("VALUE",22,(u16)(7+i));signed_number(key_source(&m6Data,m6State.layer,comp,(u16)(start+i)),28,(u16)(7+i));
+        }
+        VDP_drawText(m6State.layer==2 ? "t: decoded ek, inverse NTT copy" : "s/e: CBD eta3 coefficient samples",1,17);
+        VDP_drawText("1 s secret 2 e error 3 t public",1,19);
+        VDP_drawText(m6_keys() ? "KEYS 800/800 1632/1632 PASS" : "KEYS FAIL",1,21);
+        VDP_drawText("C layer L/R point B return to plot",1,25);VDP_drawText("START settings; same camera retained",1,26);return;
+    }
+    if(m6UI==1) {
+        static const char *fields[7]={"View","Units/pixel zoom","Per-layer normalization","Independent rotation","Angle of selected layer","Component (256D/radial)","Fixture"};
+        for(i=1;i<16;i++) PAL_setColor((u16)(16+i),0);
+        VDP_drawText("SETTINGS / deterministic lab",1,4);
+        for(i=0;i<7;i++) { VDP_drawText(i==m6Focus ? ">" : " ",1,(u16)(6+i*2));VDP_drawText(fields[i],3,(u16)(6+i*2)); }
+        number(m6State.mode,34,6,1);number(128u>>m6State.zoom,34,8,3);number(m6State.normalize,34,10,1);
+        number(m6State.independent,34,12,1);number(m6State.angle[m6State.independent ? m6State.layer : 0],34,14,3);number(m6State.component,34,16,1);number(m6Target,34,18,1);
+        VDP_drawText("ABS+shared preserves magnitude",1,20);VDP_drawText("NORMAL/independent: exploration only",1,21);
+        VDP_drawText("U/D field L/R or A change B plot",1,24);VDP_drawText("C reset shared camera/scale START plot",1,26);return;
+    }
+    PAL_setPalette(PAL1,colors,CPU);PAL_setColor(20,0xE0E);
+    VDP_drawText(modes[m6Pose.mode],15,2);
+    VDP_drawText("L",1,3);number(m6Pose.layer+1,3,3,1);VDP_drawText(m6Pose.mode==2 || m6Pose.mode==3 ? "SH" : "PT",6,3);number((m6Pose.mode==2 || m6Pose.mode==3) ? (m6Pose.point&31u)*16 : m6Pose.point,9,3,3);
+    VDP_drawText("ROT",14,3);number(m6Pose.angle[m6Pose.independent ? m6Pose.layer : 0],18,3,3);
+    VDP_drawText("U/P",23,3);number(128u>>m6Pose.zoom,27,3,3);
+    VDP_drawText("STACK",1,4);VDP_drawText("/2560",12,4);VDP_drawText("FREE",22,4);
+    VDP_drawText("1 s + cyan 2 e x magenta 3 t [] amber",1,21);
+    VDP_drawText("Q",1,22);VDP_drawText("PEAK",7,22);VDP_drawText("BMAX",17,22);
+    VDP_drawText("BYTES",1,23);VDP_drawText("FRAMES",17,23);
+    VDP_drawText("ACK",1,24);VDP_drawText("GAP",12,24);VDP_drawText("FAIL",24,24);
+    if(m6Pose.mode==4) VDP_drawText("RAD1: signed radius; index-angle spokes",1,26);
+    else if(m6Pose.mode==5) { VDP_drawText("FP1 SHA3 ek/8B",1,26);m5_hex(m5Digest,19,26); }
+    else VDP_drawText(m6Pose.normalize ? "NORMAL: s/e 1/16 t32 units/pixel" : m6Pose.mode>=2 ? "HV-SP1 ABS orbit0..496 step16" : "G8-SP1 ABS / coeff centered",1,26);
+    if(m6Pose.independent && m6Pose.mode<4) VDP_drawText("INDEP",32,26);
+    VDP_drawText(m6Pose.mode<2 ? "L/R +/-1 U/D +/-32 A src START opts" : "L/R sample C layer START options",1,27);
+}
+static void m6_run(void)
+{
+    if(m6Cached) { (void)m6_keys();lab_clear(&drawing,sizeof(drawing));lab_clear(&projected,sizeof(projected));plot_init(&surface);lab_clear(&batch,sizeof(batch));upload_init(&batch); }
+    if(!m5Checked || m5Fixture!=m6Target) { m5_end();m5Fixture=m6Target;m5Mode=0;m5_run(); }
+    VDP_drawText("Deriving coefficient cache...",1,24);SYS_doVBlankProcess();DMA_waitCompletion();
+    key_geometry_derive(&m6Data,m05_fixtures[m5Fixture].d,m5Ek,&m4Work.sponge,&m4Snapshot,polyEncoded);
+    m6Cached=1;m6Need=0;(void)m6_keys();ready=1;done=1;requested=1;lastPoll=vtimer;m6_show();
+}
+static void m6_input(u16 pressed)
+{
+    if(m6UI==2) {
+        if(pressed&BUTTON_B) { (void)m6_keys();m6UI=0;timingShown=0;requested=1;ready=1;done=1;return; }
+        if(pressed&BUTTON_START) { m6UI=1;timingShown=1;m6_show();return; }
+        if(pressed&BUTTON_C) m6State.layer=(u16)((m6State.layer+1)%3);
+        if(pressed&BUTTON_RIGHT) m6State.point=(u16)((m6State.point+1)%64);
+        if(pressed&BUTTON_LEFT) m6State.point=(u16)((m6State.point+63)%64);
+        if(pressed) m6_show();return;
+    }
+    if(m6UI==1) {
+        if(pressed&(BUTTON_B|BUTTON_START)) { m6UI=0;timingShown=0;requested=1;m6_show();return; }
+        if(pressed&BUTTON_UP) m6Focus=(u16)((m6Focus+6)%7);
+        if(pressed&BUTTON_DOWN) m6Focus=(u16)((m6Focus+1)%7);
+        if(pressed&BUTTON_C) { u16 mode=m6State.mode,point=m6State.point,layer=m6State.layer;key_view_default(&m6State);m6State.mode=mode;m6State.point=point;m6State.layer=layer;requested=1; }
+        if(pressed&(BUTTON_LEFT|BUTTON_RIGHT|BUTTON_A)) {
+            u16 back=(u16)((pressed&BUTTON_LEFT)!=0),i;
+            if(m6Focus==0) m6State.mode=(u16)((m6State.mode+(back ? 5 : 1))%6);
+            else if(m6Focus==1) m6State.zoom=(u16)((m6State.zoom+(back ? 4 : 1))%5);
+            else if(m6Focus==2) m6State.normalize=(u16)!m6State.normalize;
+            else if(m6Focus==3) { m6State.independent=(u16)!m6State.independent;if(!m6State.independent) for(i=1;i<3;i++) m6State.angle[i]=m6State.angle[0]; }
+            else if(m6Focus==4) { i=(u16)(m6State.independent ? m6State.layer : 0);m6State.angle[i]=(u16)((m6State.angle[i]+(back ? 240 : 16))&255); }
+            else if(m6Focus==5) m6State.component=(u16)!m6State.component;
+            else { m6Target=(u16)((m6Target+(back ? 2 : 1))%3);m6Need=1; }
+            requested=1;
+        }
+        if(pressed) m6_show();return;
+    }
+    if(pressed&BUTTON_B) { (void)m6_keys();m5_end();m6Cached=0;m6Need=0;m6Erase=1;root_menu();return; }
+    if(pressed&BUTTON_START) { m6UI=1;timingShown=1;m6_show();return; }
+    if(pressed&BUTTON_C) m6State.layer=(u16)((m6State.layer+1)%3);
+    if(pressed&BUTTON_RIGHT) m6State.point=(u16)((m6State.point+1)%64);
+    if(pressed&BUTTON_LEFT) m6State.point=(u16)((m6State.point+63)%64);
+    if(pressed&BUTTON_UP) m6State.point=(u16)((m6State.point+32)%64);
+    if(pressed&BUTTON_DOWN) m6State.point=(u16)((m6State.point+32)%64);
+    if(pressed&BUTTON_A) { if(m6State.mode<2) m6WantInspect=1;else { m6UI=1;timingShown=1;m6_show();return; } }
+    if(pressed&(BUTTON_DIR|BUTTON_C)) requested=1;
+}
+
 int main(bool hardReset)
 {
     u16 old=0,state,pressed,i,n; u32 now,dt;
@@ -626,7 +756,7 @@ int main(bool hardReset)
     inspector.index=0;inspector.heatmap=0;inspector.canonical=0;inspector.mode=0;
     inspector.modulus=12;inspector.factor=5;inspector.exponent=3;inspector.operand=5;
     m4Eta=2;m4Stage=0;m4Inverse=0;m4Ordinal=0;m4Checked=0;
-    m5Fixture=0;m5Checked=0;m5Mode=0;m5_end();
+    m5Fixture=0;m5Checked=0;m5Mode=0;m5_end();m6Cached=0;m6Need=0;m6UI=0;m6Focus=0;
     inspectorPose=inspector;polyChecked=0;poly_demo(&polyData.p[0]);poly_encode12(polyEncoded,&polyData.p[0]);
     VDP_setScreenWidth320();VDP_setScreenHeight224();
     JOY_setSupport(PORT_1,JOY_SUPPORT_3BTN);
@@ -649,26 +779,29 @@ int main(bool hardReset)
         now=vtimer;
         if(!ready) bytes+=(u32)batch.count*32u;
         upload_complete(&batch);
+        if(m6Erase) { lab_clear(&drawing,sizeof(drawing));lab_clear(&projected,sizeof(projected));lab_clear(&batch,sizeof(batch));upload_init(&batch);plot_init(&surface);m6Erase=0; }
         if(inputPending) { dt=now-inputAt; if(dt>response) response=(u16)(dt>65535 ? 65535 : dt); inputPending=0; }
         dt=now-lastPoll;lastPoll=now;if(dt>gap) gap=(u16)(dt>65535 ? 65535 : dt);
         state=JOY_readJoypad(JOY_1);pressed=state & (u16)~old;old=state;
         if(pressed) { inputAt=now;inputPending=1; }
         if(menu==2) {
-            if(pressed&BUTTON_UP) { rootChoice=(u16)((rootChoice+10)%11);root_menu(); }
-            if(pressed&(BUTTON_DOWN|BUTTON_C)) { rootChoice=(u16)((rootChoice+1)%11);root_menu(); }
+            if(pressed&BUTTON_UP) { rootChoice=(u16)((rootChoice+11)%12);root_menu(); }
+            if(pressed&(BUTTON_DOWN|BUTTON_C)) { rootChoice=(u16)((rootChoice+1)%12);root_menu(); }
             if(pressed&BUTTON_A) {
                 if(rootChoice==2) { if(view) hasScene=0;view=0;show_menu();menu_marker(); }
                 else if(rootChoice>=4) {
                     if(rootChoice>=7) {
-                        if(rootChoice==10) { view=10;menu=0;hasScene=1;timingShown=1;m5Checked=0;m5Mode=0;m5_screen(); }
+                        if(rootChoice==11) m6_begin();
+                        else if(rootChoice==10) { view=10;menu=0;hasScene=1;timingShown=1;m5Checked=0;m5Mode=0;m5_screen(); }
                         else if(rootChoice==9) { view=9;menu=0;hasScene=1;timingShown=1;m4Checked=0;m4_results_screen(); }
                         else enter_geometry(rootChoice);
                     } else if(rootChoice==6) { view=6;menu=0;hasScene=1;timingShown=1;polyChecked=0;polynomial_results(); }
                     else { if(rootChoice==4) { poly_demo(&polyData.p[0]);poly_encode12(polyEncoded,&polyData.p[0]); } enter_geometry(rootChoice); }
                 } else enter_geometry((u16)(rootChoice==0 ? 1 : rootChoice==1 ? 2 : 3));
-            } else if((pressed&(BUTTON_B|BUTTON_START)) && hasScene) { if(view==10) { m5Mode=0;m5_screen(); }else if(view==9) m4_results_screen();else if(view==6) polynomial_results();else if(view==3 && timingShown) timing_screen();else if(view) geometry_screen();else show_plot(); }
+            } else if((pressed&(BUTTON_B|BUTTON_START)) && hasScene) { if(view==11) { if(!m6Cached) m6Need=1;m6UI=0;timingShown=0;ready=1;done=1;requested=1;m6_show(); }else if(view==10) { m5Mode=0;m5_screen(); }else if(view==9) m4_results_screen();else if(view==6) polynomial_results();else if(view==3 && timingShown) timing_screen();else if(view) geometry_screen();else show_plot(); }
         } else if(!menu && view) {
-            if(view==10) m5_input(pressed);
+            if(view==11) m6_input(pressed);
+            else if(view==10) m5_input(pressed);
             else if(view==9) {
                 if(pressed&(BUTTON_B|BUTTON_START)) root_menu();
                 else if(pressed&BUTTON_A) { m4Checked=0;m4_results_screen(); }
@@ -698,7 +831,7 @@ int main(bool hardReset)
             if((state&BUTTON_DOWN) && cy<123) cy++;
             draw_cursor();
         }
-        if(!menu && view && !timingShown) {
+        if(!menu && view && !timingShown && !(view==11 && m6Need)) {
             if(ready && !requested && view==2 && running && vtimer-settledAt>=8) { angle=(u16)((angle+16)&255);requested=1; }
             if(ready && requested) start_pose();
             if(!done) { geometry_step();if(done) drainStarted=vtimer; }
@@ -710,6 +843,7 @@ int main(bool hardReset)
             /* Entire initial image, including demo cursor, has reached VRAM. */
             elapsed=vtimer-started;ready=1;uiDirty=1;settledAt=vtimer;
             if(view) drainFrames=vtimer-drainStarted;
+            if(view==11 && !m6_keys()) failures++;
         }
         upload_prepare(&batch,&surface);
         if(batch.count>peak) peak=batch.count;
@@ -719,9 +853,13 @@ int main(bool hardReset)
             }
         }
         if(!view) scene_queued(&scene,&surface,&batch);
-        if(!menu && view!=6 && view!=9 && view!=10 && !timingShown && (uiDirty || pressed || (state&BUTTON_DIR) || !(now&7))) { status();uiDirty=0; }
+        if(!menu && view!=6 && view!=9 && view!=10 && !(view==11 && m6Need) && !timingShown && (uiDirty || pressed || (state&BUTTON_DIR) || !(now&7))) { status();uiDirty=0; }
         if(!menu && view==3 && ready && !batch.count && !timingDone) benchmark();
         if(!menu && view==6 && !batch.count && !plot_pending(&surface) && !polyChecked) polynomial_checks();
+        if(!menu && view==11 && ready && !requested && !m6Need && m6WantInspect) {
+            m6WantInspect=0;m6UI=2;timingShown=1;m6_show();
+        }
+        if(!menu && view==11 && m6Need && !batch.count && !plot_pending(&surface) && (ready || timingShown)) m6_run();
         if(!menu && view==10 && !batch.count && !plot_pending(&surface) && !m5Checked) m5_run();
         if(!menu && view==9 && !batch.count && !plot_pending(&surface) && !m4Checked) m4_checks();
     }

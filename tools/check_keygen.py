@@ -34,7 +34,7 @@ def snapshot(stage,component,row,col,index,name):
  actual=int(read_string(rgb,9,14,5).strip()) if stage in (0,2) else read(rgb,9,14,4)
  assert actual==expected,(name,expected,actual)
  print('PASS',name,'value',actual,flush=True);return rgb
-l['xd']('windowactivate','--sync',a.window);tap('Tab');time.sleep(.8);tap('Up');assert text(capture('selected-menu'),'ML-KEM-512 key generation',6,13);tap('a')
+l['xd']('windowactivate','--sync',a.window);tap('Tab');time.sleep(.8);tap('Up');tap('Up');assert text(capture('selected-menu'),'ML-KEM-512 key generation',6,13);tap('a')
 panel(0,'official-results');tap('a');snapshot(4,0,0,1,0,'matrix-01')
 rec=l['Recording']();rec.start()
 try:

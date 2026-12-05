@@ -110,6 +110,16 @@ You can switch matrix entries at the same coefficient index and inspect their di
 
 ![Switching asymmetric ML-KEM matrix entries in BlastEm](docs/media/m05/matrix-entries.gif)
 
+## Milestone 6 - Key geometry
+
+The overlay shows secret, error and public coefficients on the same absolute scale, captured in BlastEm.
+
+![ML-KEM key vectors overlaid with a shared-scale legend in BlastEm](docs/media/m06/key-overlay.png)
+
+You can select point 32 and open the eight coefficients that produced it on the same fixture.
+
+![Selecting point 32 and inspecting its source coefficients in BlastEm](docs/media/m06/point-source.gif)
+
 ## Build and run
 
 From the project root on Debian 13 (x86-64):
@@ -119,8 +129,8 @@ sudo apt update
 sudo apt install python3 build-essential curl default-jre-headless libgl1 libx11-6
 make setup
 make host-test
-make OUT=build/m05-release
-python3 tools/play.py --rom build/m05-release/Cryptogenesis.bin
+make OUT=build/m06-release
+python3 tools/play.py --rom build/m06-release/Cryptogenesis.bin
 ```
 
 Setup downloads the toolchain and BlastEm. Each build needs a fresh output directory. If you’ve already built the ROM, just run the launch command above.

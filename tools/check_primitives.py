@@ -10,7 +10,7 @@ def signed(rgb,x,y):
  chars={l['patterns'][c]:c for c in ' -0123456789'};return int(''.join(chars[l['glyph'](rgb,320,x+i,y)] for i in range(5)).strip())
 def root(choice):
  l['xd']('windowactivate','--sync',a.window);tap('Tab');time.sleep(.6)
- for _ in range(10-choice):tap('Up')
+ for _ in range((12-choice)%12):tap('Up')
  assert text(capture('root-selected'),'>',3,7+(choice%7)*2)
  tap('a')
 def match(rgb,file):
