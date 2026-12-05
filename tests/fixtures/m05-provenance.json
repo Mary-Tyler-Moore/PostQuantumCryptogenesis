@@ -1,0 +1,24 @@
+{
+  "repository": "https://github.com/usnistgov/ACVP-Server",
+  "revision": "c719d09ba78c58c8a2083f0967c23fafb2e088bc",
+  "files": {
+    "prompt.json": {
+      "url": "https://raw.githubusercontent.com/usnistgov/ACVP-Server/c719d09ba78c58c8a2083f0967c23fafb2e088bc/gen-val/json-files/ML-KEM-keyGen-FIPS203/prompt.json",
+      "sha256": "41fba17a98bd1f1964b0aadc5ea0c719a25c2a147a953a8671e55a5008363fec"
+    },
+    "expectedResults.json": {
+      "url": "https://raw.githubusercontent.com/usnistgov/ACVP-Server/c719d09ba78c58c8a2083f0967c23fafb2e088bc/gen-val/json-files/ML-KEM-keyGen-FIPS203/expectedResults.json",
+      "sha256": "f88e02c023e01202529f4701fcfd81426ba6a074c0d2a64df044fbadf01e170f"
+    }
+  },
+  "standard": "FIPS 203 final, 2024-08-13, Algorithms 13 and 16; M4 errata review unchanged",
+  "official_cases": 25,
+  "additional_reference": {
+    "revision": "4d69d6b0358e678e3a694ea1bb8404a41770f68e",
+    "version": "v2.1.0",
+    "url": "https://github.com/pq-code-package/mlkem-native",
+    "method": "host-only keypair_derand; original harness in private review bundle"
+  },
+  "snapshot_method": "Independent Python hashlib streams, bit counts, direct evaluation modulo 128 quadratic roots and quadratic products; all 256 values checked against independent serialized keys",
+  "fixture_sha256": "491ffc0fb29dcbc38068274c0b2ca36a37aea0c92c34e4e90e9be8255a096440"
+}

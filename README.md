@@ -100,6 +100,16 @@ You can step through NTT stages and inspect the selected butterfly's indices, tw
 
 ![Stepping through NTT stages and selecting a butterfly in BlastEm](docs/media/m04/ntt-stages.gif)
 
+## Milestone 5 - ML-KEM-512 key generation
+
+The Genesis generates both keys and compares every byte with independent answers.
+
+![Both ML-KEM-512 keys passing full comparisons in BlastEm](docs/media/m05/key-comparisons.png)
+
+You can switch matrix entries at the same coefficient index and inspect their different values.
+
+![Switching asymmetric ML-KEM matrix entries in BlastEm](docs/media/m05/matrix-entries.gif)
+
 ## Build and run
 
 From the project root on Debian 13 (x86-64):
@@ -109,15 +119,15 @@ sudo apt update
 sudo apt install python3 build-essential curl default-jre-headless libgl1 libx11-6
 make setup
 make host-test
-make OUT=build/m04-release
-python3 tools/play.py --rom build/m04-release/Cryptogenesis.bin
+make OUT=build/m05-release
+python3 tools/play.py --rom build/m05-release/Cryptogenesis.bin
 ```
 
 Setup downloads the toolchain and BlastEm. Each build needs a fresh output directory. If you’ve already built the ROM, just run the launch command above.
 
 In BlastEm, the arrow keys act as the D-pad. A, S, and D map to the Genesis A, B, and C buttons. Enter is Start.
 
-I also test each milestone on my NTSC Sega Genesis Model 1.
+I test each milestone on my NTSC Sega Genesis Model 1.
 
 Startup, controller polling, display routines and the built-in font come from SGDK.
 

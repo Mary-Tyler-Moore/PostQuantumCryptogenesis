@@ -3,6 +3,8 @@
 #include "portable/geometry_draw.h"
 #include "portable/inspector.h"
 #include "portable/m04_display.h"
+#include "portable/keygen.h"
+#include "portable/m05_fixtures.h"
 #include "portable/m04_fixtures.h"
 #include "portable/polynomial_fixture.h"
 #include <genesis.h>
@@ -29,7 +31,7 @@ static u32 settledAt,bench[5],timerValidation,drainStarted,drainFrames;
 static Mesh mesh;
 static Projection projected;
 static Lattice lattice,poseLattice;
-static const char *rootNames[10]={"Lattice","Cube","Display tests","6D timing","Polynomial inspector","Modular lab","Polynomial tests/time","Noise histogram","NTT inspector","M4 tests/timing"};
+static const char *rootNames[11]={"Lattice","Cube","Display tests","6D timing","Polynomial inspector","Modular lab","Polynomial tests/time","Noise histogram","NTT inspector","M4 tests/timing","ML-KEM-512 key generation"};
 static M04Workspace m4Work;
 static NttPolynomial m4Snapshot;
 static NoiseHistogram m4Histogram;
@@ -38,6 +40,14 @@ static M04Result m4Result;
 static u16 m4Eta=2,m4Stage=0,m4Inverse=0,m4Ordinal=0,m4PoseEta=2,m4PoseStage=0,m4PoseInverse=0,m4PoseOrdinal=0,m4Checked=0;
 static u32 m4Bench[5],m4Timer;
 static volatile u32 m4Sum[2],m4Consumed;
+static KeygenWorkspace m5Work;
+static u8 m5Ek[800],m5Dk[1632],m5Digest[64];
+static u16 m5Fixture=0,m5Checked=0,m5Mode=0,m5Stage=4,m5Component=0,m5Row=0,m5Column=1,m5Index=0,m5EkMatch=0,m5DkMatch=0;
+static u32 m5Times[4];
+static void m5_screen(void);
+static void m5_run(void);
+static void m5_input(u16 pressed);
+static void m5_end(void);
 static PolyVector polyData;
 static Polynomial polyResult;
 static PolyWorkspace polyWorkspace;
@@ -161,9 +171,9 @@ static void root_menu(void)
     for(i=1;i<16;i++) PAL_setColor((u16)(16+i),0);
     VDP_fillTileMapRect(BG_A,0,0,0,40,28);
     VDP_drawText("Cryptogenesis",1,0);VDP_drawText("BUILD " BUILD_ID,1,1);
-    VDP_drawText("Geometry and Plotter",6,4);
-    for(i=(u16)(rootChoice<7 ? 0 : 7);i<(rootChoice<7 ? 7 : 10);i++) { u16 row=(u16)(7+(i%7)*2);VDP_drawText(rootNames[i],6,row);VDP_drawText(i==rootChoice ? ">" : " ",3,row); }
-    VDP_drawText(rootChoice<7 ? "Page 1/2: DOWN after last for M4" : "Page 2/2: UP before first for M0-3",1,24);
+    VDP_drawText("Cryptogenesis laboratory",6,4);
+    for(i=(u16)(rootChoice<7 ? 0 : 7);i<(rootChoice<7 ? 7 : 11);i++) { u16 row=(u16)(7+(i%7)*2);VDP_drawText(rootNames[i],6,row);VDP_drawText(i==rootChoice ? ">" : " ",3,row); }
+    VDP_drawText(rootChoice<7 ? "Page 1/2: DOWN after last for M4-5" : "Page 2/2: UP before first for M0-3",1,24);
     VDP_drawText("UP/DOWN select A enter B resume",1,22);
 }
 static void geometry_screen(void)
@@ -519,6 +529,90 @@ static void m4_checks(void)
     }
     m4Checked=1;m4_results_screen();lastPoll=vtimer;
 }
+/* Deterministic public lab session. One replayed snapshot; no secret history. */
+static void m5_end(void)
+{
+    lab_clear(&m5Work,sizeof(m5Work));lab_clear(m5Ek,sizeof(m5Ek));lab_clear(m5Dk,sizeof(m5Dk));
+    lab_clear(m5Digest,sizeof(m5Digest));lab_clear(&m4Snapshot,sizeof(m4Snapshot));m5Checked=0;
+}
+static void m5_hex(const u8 *p,u16 x,u16 y)
+{
+    static const char digits[]="0123456789ABCDEF";char text[17];u16 i;
+    for(i=0;i<8;i++) { text[2*i]=digits[p[i]>>4];text[2*i+1]=digits[p[i]&15]; }
+    text[16]=0;VDP_drawText(text,x,y);
+}
+static void m5_screen(void)
+{
+    static const char *stages[8]={"s SMALL SIGNED COEFFICIENT","s_hat SECRET NTT CANONICAL","e SMALL SIGNED COEFFICIENT","e_hat ERROR NTT CANONICAL","A_hat MATRIX NTT CANONICAL","ROW PRODUCT BEFORE ERROR NTT","SUM PLUS e_hat NTT CANONICAL","t_hat PUBLIC VECTOR NTT"};
+    u16 i;u32 t=vtimer;menu=0;
+    for(i=1;i<16;i++) PAL_setColor((u16)(16+i),0);
+    VDP_fillTileMapRect(BG_A,0,0,0,40,28);
+    VDP_drawText("Cryptogenesis / ML-KEM-512",1,0);VDP_drawText("BUILD " BUILD_ID,1,1);
+    VDP_drawText("DETERMINISTIC LAB / DISPOSABLE",1,3);VDP_drawText(m05_fixtures[m5Fixture].id,1,4);
+    if(!m5Checked) { VDP_drawText("GENERATING: please wait",1,7);return; }
+    if(!m5Mode) {
+        VDP_drawText("ek",1,6);number(m5EkMatch,5,6,3);VDP_drawText("/800",8,6);VDP_drawText(m5EkMatch==800 ? "PASS" : "FAIL",16,6);
+        VDP_drawText("dk",1,7);number(m5DkMatch,5,7,4);VDP_drawText("/1632",9,7);VDP_drawText(m5DkMatch==1632 ? "PASS" : "FAIL",16,7);
+        VDP_drawText("Full bytes compared, not digests",1,9);
+        VDP_drawText("SHA3-256 prefixes / 64 bits",1,11);
+        VDP_drawText("ek",1,12);m5_hex(m5Digest,5,12);
+        VDP_drawText("dk",1,13);m5_hex(m5Digest+32,5,13);
+        VDP_drawText("KEYGEN VB",1,15);number(m5Times[0],24,15,8);
+        VDP_drawText("COMPARE VB",1,16);number(m5Times[1],24,16,8);
+        VDP_drawText("DISPLAY HASHES VB",1,17);number(m5Times[2],24,17,8);
+        VDP_drawText("DRAW VB",1,18);
+        VDP_drawText("STACK",1,20);number(stack_watermark(),7,20,4);VDP_drawText("/2560 FREE",12,20);number(MEM_getFree(),24,20,5);
+        VDP_drawText("DONE: photograph results",1,22);
+        VDP_drawText("A inspect C next fixture",1,25);VDP_drawText("B/START end session and clear",1,26);
+        m5Times[3]=vtimer-t;number(m5Times[3],24,18,8);
+    } else {
+        VDP_drawText(stages[m5Stage],1,6);
+        VDP_drawText("STAGE",1,8);number(m5Stage,7,8,1);VDP_drawText("COMP",12,8);number(m5Component,17,8,1);
+        VDP_drawText("ROW",1,10);number(m5Row,5,10,1);VDP_drawText("COLUMN",10,10);number(m5Column,17,10,1);
+        VDP_drawText("COEFFICIENT INDEX",1,12);number(m5Index,21,12,3);
+        VDP_drawText("VALUE",1,14);
+        if(m5Stage==0 || m5Stage==2) signed_number(poly_centered(m4Snapshot.c[m5Index]),9,14);
+        else number(m4Snapshot.c[m5Index],9,14,4);
+        VDP_drawText(m5Stage==0 || m5Stage==2 ? "SIGNED -3..3 coefficient domain" : "NTT DOMAIN / residues 0..3328",1,16);
+        VDP_drawText("Snapshot replay; keys unchanged",1,19);
+        VDP_drawText("L/R index U/D index +/-16",1,23);
+        VDP_drawText("A next stage C component/matrix",1,25);VDP_drawText("B results START end and clear",1,26);
+    }
+}
+static void m5_replay(void)
+{
+    VDP_drawText("REPLAYING FIXTURE...",1,21);SYS_doVBlankProcess();DMA_waitCompletion();
+    keygen_snapshot(&m4Snapshot,m5Stage,m5Component,m5Row,m5Column,m05_fixtures[m5Fixture].d,&m5Work);
+    m5_screen();lastPoll=vtimer;
+}
+static void m5_run(void)
+{
+    u32 t;const KeygenFixture *f=&m05_fixtures[m5Fixture];
+    SYS_doVBlankProcess();DMA_waitCompletion();t=vtimer;
+    lab_keygen(m5Ek,m5Dk,f->d,f->z,&m5Work);m5Times[0]=vtimer-t;
+    t=vtimer;m5EkMatch=lab_compare(m5Ek,f->ek,800);m5DkMatch=lab_compare(m5Dk,f->dk,1632);m5Times[1]=vtimer-t;
+    t=vtimer;sponge_hash(&m4Work.sponge,0,SPONGE_BACKEND,m5Digest,32,m5Ek,800);
+    sponge_hash(&m4Work.sponge,0,SPONGE_BACKEND,m5Digest+32,32,m5Dk,1632);m5Times[2]=vtimer-t;
+    lab_clear(&m4Work,sizeof(m4Work));m5Checked=1;m5_screen();lastPoll=vtimer;
+}
+static void m5_input(u16 pressed)
+{
+    if(pressed&BUTTON_START) { m5_end();root_menu();return; }
+    if(!m5Mode) {
+        if(pressed&BUTTON_B) { m5_end();root_menu(); }
+        else if(pressed&BUTTON_C) { m5_end();m5Fixture=(u16)((m5Fixture+1)%3);m5_screen(); }
+        else if(pressed&BUTTON_A) { m5Mode=1;m5Stage=4;m5Row=0;m5Column=1;m5Index=0;m5Component=0;m5_replay(); }
+    } else {
+        if(pressed&BUTTON_B) { lab_clear(&m4Snapshot,sizeof(m4Snapshot));m5Mode=0;m5_screen();return; }
+        if(pressed&BUTTON_A) m5Stage=(u16)((m5Stage+1)%8);
+        if(pressed&BUTTON_C) { m5Component=(u16)!m5Component;m5Row=m5Component;m5Column=(u16)!m5Row; }
+        if(pressed&BUTTON_LEFT) m5Index=(u16)((m5Index+255)&255);
+        if(pressed&BUTTON_RIGHT) m5Index=(u16)((m5Index+1)&255);
+        if(pressed&BUTTON_UP) m5Index=(u16)((m5Index+16)&255);
+        if(pressed&BUTTON_DOWN) m5Index=(u16)((m5Index+240)&255);
+        if(pressed) m5_replay();
+    }
+}
 
 int main(bool hardReset)
 {
@@ -532,6 +626,7 @@ int main(bool hardReset)
     inspector.index=0;inspector.heatmap=0;inspector.canonical=0;inspector.mode=0;
     inspector.modulus=12;inspector.factor=5;inspector.exponent=3;inspector.operand=5;
     m4Eta=2;m4Stage=0;m4Inverse=0;m4Ordinal=0;m4Checked=0;
+    m5Fixture=0;m5Checked=0;m5Mode=0;m5_end();
     inspectorPose=inspector;polyChecked=0;poly_demo(&polyData.p[0]);poly_encode12(polyEncoded,&polyData.p[0]);
     VDP_setScreenWidth320();VDP_setScreenHeight224();
     JOY_setSupport(PORT_1,JOY_SUPPORT_3BTN);
@@ -559,20 +654,22 @@ int main(bool hardReset)
         state=JOY_readJoypad(JOY_1);pressed=state & (u16)~old;old=state;
         if(pressed) { inputAt=now;inputPending=1; }
         if(menu==2) {
-            if(pressed&BUTTON_UP) { rootChoice=(u16)((rootChoice+9)%10);root_menu(); }
-            if(pressed&(BUTTON_DOWN|BUTTON_C)) { rootChoice=(u16)((rootChoice+1)%10);root_menu(); }
+            if(pressed&BUTTON_UP) { rootChoice=(u16)((rootChoice+10)%11);root_menu(); }
+            if(pressed&(BUTTON_DOWN|BUTTON_C)) { rootChoice=(u16)((rootChoice+1)%11);root_menu(); }
             if(pressed&BUTTON_A) {
                 if(rootChoice==2) { if(view) hasScene=0;view=0;show_menu();menu_marker(); }
                 else if(rootChoice>=4) {
                     if(rootChoice>=7) {
-                        if(rootChoice==9) { view=9;menu=0;hasScene=1;timingShown=1;m4Checked=0;m4_results_screen(); }
+                        if(rootChoice==10) { view=10;menu=0;hasScene=1;timingShown=1;m5Checked=0;m5Mode=0;m5_screen(); }
+                        else if(rootChoice==9) { view=9;menu=0;hasScene=1;timingShown=1;m4Checked=0;m4_results_screen(); }
                         else enter_geometry(rootChoice);
                     } else if(rootChoice==6) { view=6;menu=0;hasScene=1;timingShown=1;polyChecked=0;polynomial_results(); }
                     else { if(rootChoice==4) { poly_demo(&polyData.p[0]);poly_encode12(polyEncoded,&polyData.p[0]); } enter_geometry(rootChoice); }
                 } else enter_geometry((u16)(rootChoice==0 ? 1 : rootChoice==1 ? 2 : 3));
-            } else if((pressed&(BUTTON_B|BUTTON_START)) && hasScene) { if(view==9) m4_results_screen();else if(view==6) polynomial_results();else if(view==3 && timingShown) timing_screen();else if(view) geometry_screen();else show_plot(); }
+            } else if((pressed&(BUTTON_B|BUTTON_START)) && hasScene) { if(view==10) { m5Mode=0;m5_screen(); }else if(view==9) m4_results_screen();else if(view==6) polynomial_results();else if(view==3 && timingShown) timing_screen();else if(view) geometry_screen();else show_plot(); }
         } else if(!menu && view) {
-            if(view==9) {
+            if(view==10) m5_input(pressed);
+            else if(view==9) {
                 if(pressed&(BUTTON_B|BUTTON_START)) root_menu();
                 else if(pressed&BUTTON_A) { m4Checked=0;m4_results_screen(); }
             } else if(view==6) {
@@ -622,9 +719,10 @@ int main(bool hardReset)
             }
         }
         if(!view) scene_queued(&scene,&surface,&batch);
-        if(!menu && view!=6 && view!=9 && !timingShown && (uiDirty || pressed || (state&BUTTON_DIR) || !(now&7))) { status();uiDirty=0; }
+        if(!menu && view!=6 && view!=9 && view!=10 && !timingShown && (uiDirty || pressed || (state&BUTTON_DIR) || !(now&7))) { status();uiDirty=0; }
         if(!menu && view==3 && ready && !batch.count && !timingDone) benchmark();
         if(!menu && view==6 && !batch.count && !plot_pending(&surface) && !polyChecked) polynomial_checks();
+        if(!menu && view==10 && !batch.count && !plot_pending(&surface) && !m5Checked) m5_run();
         if(!menu && view==9 && !batch.count && !plot_pending(&surface) && !m4Checked) m4_checks();
     }
     return 0;

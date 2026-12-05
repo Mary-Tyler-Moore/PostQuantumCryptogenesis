@@ -1,4 +1,5 @@
 #include "polynomial.h"
+#include "encoding.h"
 #include "polynomial_fixture.h"
 #include <stddef.h>
 uint16_t poly_canonical(int32_t a)
@@ -37,8 +38,7 @@ const uint16_t *poly_vector_at(const PolyVector *v,uint16_t p,uint16_t i)
 void poly_encode12(uint8_t out[384],const Polynomial *p)
 {
     uint16_t i;for(i=0;i<128;i++) {
-        uint16_t a=p->c[2*i],b=p->c[2*i+1];
-        out[3*i]=(uint8_t)a;out[3*i+1]=(uint8_t)((a>>8)|((b&15u)<<4));out[3*i+2]=(uint8_t)(b>>4);
+        encode12_pair(out+3*i,p->c[2*i],p->c[2*i+1]);
     }
 }
 void poly_demo(Polynomial *p)
