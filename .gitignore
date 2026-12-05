@@ -53,3 +53,8 @@ dkms.conf
 
 # debug information files
 *.dwo
+
+# Local tools and generated builds
+.tools/
+build/
+__pycache__/

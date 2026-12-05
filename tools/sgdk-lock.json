@@ -1,0 +1,22 @@
+{
+  "sgdk": {
+    "version": "2.11",
+    "revision": "ef9292c03fe33a2f8af3a2589ab856a53dcef35c",
+    "url": "https://github.com/Stephane-D/SGDK/archive/refs/tags/v2.11.tar.gz",
+    "archive": "sgdk-v2.11.tar.gz",
+    "sha256": "5d34596cfe8ebdfb606a1d17ba0028eab8eb003dc1402902a4f2181b1a80467c"
+  },
+  "marsdev": {
+    "version": "v1.0.0-rc1",
+    "gcc_version": "13.1.0",
+    "url": "https://github.com/andwn/marsdev/releases/download/v1.0.0-rc1/marsdev-v1.0.0-rc1-linux-x86_64.tar.xz",
+    "archive": "marsdev-v1.0.0-rc1-linux-x86_64.tar.xz",
+    "sha256": "f3efa32bd378d9d0b1e68afcd34d3649930bd378a5014addce0bdef92452e395"
+  },
+  "blastem": {
+    "version": "1.0.0",
+    "url": "https://www.retrodev.com/blastem/nightlies/blastem64-1.0.0.tar.gz",
+    "archive": "blastem64-1.0.0.tar.gz",
+    "sha256": "3cc771d326f45466536bb89a2e7a9468fdde518c675af29e14d991c0d56cbfee"
+  }
+}
