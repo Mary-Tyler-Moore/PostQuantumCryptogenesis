@@ -4,25 +4,32 @@ I’m building a post-quantum cryptography and mathematics lab for the Sega Gene
 
 ![Cryptogenesis showing live controller input in BlastEm](docs/media/m00/controller-readout.gif)
 
+## Plotter
+
+Cryptogenesis has a 256 × 128 viewport with clipped lines, a movable cursor and five display tests. The captures below show the menu, drawing and finished results in BlastEm.
+
+![Plotter walkthrough through all five display tests in BlastEm](docs/media/m01/menu-plot-cursor.gif)
+
+
 ## Build and run
 
-From the project root on Debian 13 (x86-64), install the dependencies, then build and run:
+From the project root on Debian 13 (x86-64):
 
 ```sh
 sudo apt update
 sudo apt install python3 build-essential curl default-jre-headless libgl1 libx11-6
-
 make setup
-make OUT=build/release
-python3 tools/play.py
+make host-test
+make OUT=build/m01-plotter-review
+python3 tools/play.py --rom build/m01-plotter-review/Cryptogenesis.bin
 ```
 
-Setup downloads the pinned toolchain and BlastEm, then rebuilds SGDK. The build writes `build/release/Cryptogenesis.bin` and expects a fresh output directory. If you’ve already built the ROM, run `python3 tools/play.py` to launch it again.
+Use a fresh build output directory. To launch an existing build, run the last command again. Setup downloads the pinned toolchain and BlastEm. The verified M0 ROM remains in `build/release`.
 
-In BlastEm, use the arrow keys for the D-pad, **A / S / D** for the Genesis **A / B / C** buttons, and **Enter** for Start. The boot screen should show `M0-PACK-1: PASS`. The launcher uses US NTSC settings and silent audio.
+Use arrows for the D-pad, **A / S / D** for Genesis **A / B / C**, and **Enter** for Start. Select with Up/Down, execute with A, return with B, and switch views with C. Start opens the menu or resumes the plot. Move the cursor after READY. Wait for READY, Q 0 and FAIL 0 before inspecting a finished test. Results stay visible until you leave or rerun it.
 
-To run it on a Genesis, copy `build/release/Cryptogenesis.bin` to the Mega EverDrive Core microSD, safely unmount it, then cold-boot the console and select the ROM from the cartridge menu. The host tests and BlastEm checks have passed. Testing on my NTSC Model 1 is still pending.
+For hardware, copy this ROM to the Mega EverDrive Core microSD, safely unmount and cold-boot the console. I tested the controller ROM on my NTSC Model 1. All eight controls worked on both cold boots. The Plotter build passes the host and BlastEm tests. I still need to try it on the console.
 
 Startup, controller polling, display routines and the built-in font come from SGDK.
 
-[Boot screenshot](docs/media/m00/boot-diagnostic.png) · [Build and memory notes](docs/m00.md) · [SGDK license](docs/third-party/SGDK-license.txt) · [GCC runtime exception](docs/third-party/SGDK-COPYING.RUNTIME)
+[SGDK license](docs/third-party/SGDK-license.txt) · [GCC runtime exception](docs/third-party/SGDK-COPYING.RUNTIME)

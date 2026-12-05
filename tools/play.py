@@ -3,7 +3,7 @@ import argparse,os,shutil
 from pathlib import Path
 PROJECT=Path(__file__).resolve().parents[1]
 p=argparse.ArgumentParser(description=__doc__)
-p.add_argument('--rom',type=Path,default=PROJECT/'build/release/Cryptogenesis.bin')
+p.add_argument('--rom',type=Path,default=PROJECT/'build/m01-plotter-review/Cryptogenesis.bin')
 p.add_argument('--emulator-dir',type=Path,default=PROJECT/'.tools/genesis/blastem64-1.0.0')
 p.add_argument('--captures',type=Path,default=PROJECT/'build/captures')
 a=p.parse_args();rom=a.rom.resolve();assert rom.is_file()
@@ -18,5 +18,5 @@ cfg='\n'.join(line for line in cfg.split('\n') if not any(action in line for act
 (base/'config').mkdir(exist_ok=True)
 env=dict(os.environ,XDG_CONFIG_HOME=str(base/'config'),SDL_AUDIODRIVER='dummy')
 command=[str(local/'blastem'),'-g','-r','U',str(rom),'640','448']
-print('Arrows, A/S/D = pad A/B/C, Enter = Start. Silent diagnostic.',flush=True)
+print('Arrows, A/S/D = pad A/B/C, Enter = Start. Silent playback.',flush=True)
 os.execvpe(command[0],command,env)
