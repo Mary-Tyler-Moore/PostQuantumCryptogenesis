@@ -14,6 +14,86 @@ I added networking because I wanted people to be able to try this on my Genesis 
 
 [Try Cryptogenesis on my Sega Genesis](https://www.postquantumcryptogenesis.com)
 
+## Networking
+
+When you tap Compute, the Motorola 68000 runs the geometry or cryptographic operation. A Debian 13 server schedules access to the console and passes results over USB. Chromium displays the returned data.
+
+One visitor controls the console at a time. Other visitors can browse confirmed results or use Follow CRT to see the controller's output. [Open the live gallery](https://www.postquantumcryptogenesis.com/tesseract).
+
+These recordings show Chromium's 390 × 720 mobile viewport at 100% zoom, using touch controls and results from my physical Genesis Model 1.
+
+### Shared control
+
+You can follow the same confirmed job from a second Chromium session without taking control.
+
+![A spectator using Follow CRT receives the controller's Tesseract step as job 314](docs/media/networking-gallery/shared-control.gif)
+
+*One step in the controller session arrives as job 314 in this spectator view.*
+
+### Tesseract
+
+You can run the rotation, pause at a pose, switch planes and step once.
+
+![Tesseract rotating in X–W, pausing, switching to X–Y and stepping once](docs/media/networking-gallery/tesseract.gif)
+
+*I pause at 56/256 turn, switch from X–W to X–Y, then step to 64/256.*
+
+### B6 Pattern Lab
+
+You can change the window or choose a seed to see different projected point sets.
+
+#### Window
+
+![Reset B6 window shifting from 61 to 63 and 68 points, then resizing to 82 points](docs/media/networking-gallery/b6-window.gif)
+
+*Reset starts at 61 points. Two shifts give 63 and 68; enlarging the window gives 82. Restoring its size returns to 68.*
+
+#### Seeds
+
+![Four B6 seed patterns with 12, 60, 160 and 64 vertices, followed by two edge overlays](docs/media/networking-gallery/b6-seeds.gif)
+
+*The four seeds show 12, 60, 160 and 64 vertices. I add edges to the 64-vertex pattern, then hold on the 160-vertex pattern with 1,440 edges.*
+
+### 3D Cubic Grid
+
+Rotation makes the depth of the grid easier to see.
+
+![Cubic grid rotating from a flat 32/256 pose to a deep 64/256 pose and pausing](docs/media/networking-gallery/cubic-grid.gif)
+
+*I start at 32/256 turn, run to 64/256 and pause with the receding edges visible.*
+
+### 6D Cube
+
+You can rotate the same 64-vertex cube in different coordinate planes.
+
+![The same 6D cube rotating first in plane 1–2 and then in plane 1–6](docs/media/networking-gallery/cube-6d.gif)
+
+*The plane label stays visible as I rotate in 1–2, switch to 1–6 and rotate again.*
+
+### B6 Lattice Patch
+
+You can hide the edges while keeping the same point set.
+
+![The same 61-point B6 patch with its 108 edges visible, hidden and restored](docs/media/networking-gallery/lattice-patch.gif)
+
+*The 61 points stay in place as I hide and restore the 108 edges.*
+
+### Key Exchange
+
+The console runs Generate, Encapsulate and Decapsulate on the named disposable KEM-ACVP-1-1 fixture.
+
+![ML-KEM-512 stages passing, followed by a 32-byte match and equal ENC and DEC fingerprints](docs/media/networking-gallery/key-exchange.gif)
+
+*Waiting between stages is shortened. The final hold shows 32/32 matches and both fingerprints, 75B26BF0D3606259. The performance table below gives measured timings.*
+
+### Key Geometry
+
+Point 32 lets you inspect coefficients 0–7 of the second polynomial while switching layers.
+
+![Point 32 remains selected while eight source coefficients change between the s, e and t layers](docs/media/networking-gallery/key-geometry.gif)
+
+*I keep point 32 selected through s, e and t, then return to s. The coefficients and shared scale remain visible.*
+
 ## Milestone 0 - Controller input
 
 <img src="docs/media/m00/controller-readout.gif" alt="Cryptogenesis showing live controller input" width="640" height="448">
@@ -174,86 +254,6 @@ I test each milestone on my NTSC Sega Genesis Model 1.
 Startup, controller polling, display routines and the built-in font come from SGDK.
 
 [SGDK license](docs/third-party/SGDK-license.txt) · [GCC runtime exception](docs/third-party/SGDK-COPYING.RUNTIME)
-
-## Networking
-
-When you tap Compute, the Motorola 68000 runs the geometry or cryptographic operation. A Debian 13 server schedules access to the console and passes results over USB. Chromium displays the returned data.
-
-One visitor controls the console at a time. Other visitors can browse confirmed results or use Follow CRT to see the controller's output. [Open the live gallery](https://www.postquantumcryptogenesis.com/tesseract).
-
-These recordings show Chromium's 390 × 720 mobile viewport at 100% zoom, using touch controls and results from my physical Genesis Model 1.
-
-### Shared control
-
-You can follow the same confirmed job from a second Chromium session without taking control.
-
-![A spectator using Follow CRT receives the controller's Tesseract step as job 314](docs/media/networking-gallery/shared-control.gif)
-
-*One step in the controller session arrives as job 314 in this spectator view.*
-
-### Tesseract
-
-You can run the rotation, pause at a pose, switch planes and step once.
-
-![Tesseract rotating in X–W, pausing, switching to X–Y and stepping once](docs/media/networking-gallery/tesseract.gif)
-
-*I pause at 56/256 turn, switch from X–W to X–Y, then step to 64/256.*
-
-### B6 Pattern Lab
-
-You can change the window or choose a seed to see different projected point sets.
-
-#### Window
-
-![Reset B6 window shifting from 61 to 63 and 68 points, then resizing to 82 points](docs/media/networking-gallery/b6-window.gif)
-
-*Reset starts at 61 points. Two shifts give 63 and 68; enlarging the window gives 82. Restoring its size returns to 68.*
-
-#### Seeds
-
-![Four B6 seed patterns with 12, 60, 160 and 64 vertices, followed by two edge overlays](docs/media/networking-gallery/b6-seeds.gif)
-
-*The four seeds show 12, 60, 160 and 64 vertices. I add edges to the 64-vertex pattern, then hold on the 160-vertex pattern with 1,440 edges.*
-
-### 3D Cubic Grid
-
-Rotation makes the depth of the grid easier to see.
-
-![Cubic grid rotating from a flat 32/256 pose to a deep 64/256 pose and pausing](docs/media/networking-gallery/cubic-grid.gif)
-
-*I start at 32/256 turn, run to 64/256 and pause with the receding edges visible.*
-
-### 6D Cube
-
-You can rotate the same 64-vertex cube in different coordinate planes.
-
-![The same 6D cube rotating first in plane 1–2 and then in plane 1–6](docs/media/networking-gallery/cube-6d.gif)
-
-*The plane label stays visible as I rotate in 1–2, switch to 1–6 and rotate again.*
-
-### B6 Lattice Patch
-
-You can hide the edges while keeping the same point set.
-
-![The same 61-point B6 patch with its 108 edges visible, hidden and restored](docs/media/networking-gallery/lattice-patch.gif)
-
-*The 61 points stay in place as I hide and restore the 108 edges.*
-
-### Key Exchange
-
-The console runs Generate, Encapsulate and Decapsulate on the named disposable KEM-ACVP-1-1 fixture.
-
-![ML-KEM-512 stages passing, followed by a 32-byte match and equal ENC and DEC fingerprints](docs/media/networking-gallery/key-exchange.gif)
-
-*Waiting between stages is shortened. The final hold shows 32/32 matches and both fingerprints, 75B26BF0D3606259. The performance table below gives measured timings.*
-
-### Key Geometry
-
-Point 32 lets you inspect coefficients 0–7 of the second polynomial while switching layers.
-
-![Point 32 remains selected while eight source coefficients change between the s, e and t layers](docs/media/networking-gallery/key-geometry.gif)
-
-*I keep point 32 selected through s, e and t, then return to s. The coefficients and shared scale remain visible.*
 
 ## Performance
 
