@@ -1,0 +1,14 @@
+{
+  "method": "Manually assembled header/payload/padding; Python stdlib binascii.crc_hqx, init FFFF; independent of both forthcoming codecs",
+  "check_123456789": "0x29b1",
+  "frames": [
+    {
+      "name": "HELLO request token 11223344 offer16",
+      "hex": "c35a010101000000000100000000000500000000000011223344100000000000000000000000adb1"
+    },
+    {
+      "name": "ECHO response binary 0080ff",
+      "hex": "c35a01020900000000021122334400030000000000000080ff0000000000000000000000000028d4"
+    }
+  ]
+}

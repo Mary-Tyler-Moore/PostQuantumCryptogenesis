@@ -1,0 +1,60 @@
+<!doctype html>
+<html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Cryptogenesis · Local lab</title>
+<style>
+/* Genesis colors[9], 0xC80 (BGR), scaled from 0..14 to sRGB: #0092db. */
+:root{color-scheme:dark;--ink:#c3c8ce;--muted:#929ba5;--rule:#303943;--blue:#0092db;font:14px/1.6 ui-monospace,"DejaVu Sans Mono","Courier New",monospace;background:#090b0e;color:var(--ink)}
+*{box-sizing:border-box}body{margin:0;padding:32px 24px}main{max-width:980px;margin:auto;border:1px solid var(--rule);background:radial-gradient(circle at 1px 1px,#ffffff03 1px,transparent 1.2px) 0 0/8px 8px,#101318}header{padding:16px 20px}.titlebar{display:flex;justify-content:space-between;align-items:baseline;gap:12px}h1,h2{margin:0;color:var(--blue);font-size:14px;line-height:1.6;font-weight:700}#connection{font-size:12px;font-weight:400;text-align:right}.offline #connection{color:var(--muted)}.status{display:flex;flex-wrap:wrap;gap:4px 24px;margin-top:8px;font-size:12px;color:var(--muted)}.status strong,.status #backend{font-weight:400;color:var(--ink);font-variant-numeric:tabular-nums;overflow-wrap:anywhere}#connection-note{font-size:12px;color:var(--muted);margin:6px 0 0}
+.operations section,.result-section{display:grid;grid-template-columns:160px minmax(0,1fr);gap:16px;border-top:1px solid var(--rule);padding:18px 20px;min-width:0}p{margin:0 0 12px;color:var(--muted);font-size:12px}form{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr) auto;gap:12px;align-items:end;min-width:0}label{display:block;min-width:0;font-size:12px;color:var(--muted)}input{display:block;width:100%;min-width:0;margin-top:5px;padding:7px 9px;border:1px solid #404a55;border-radius:0;background:#0b0e12;color:var(--ink);font:inherit;font-size:14px;font-variant-numeric:tabular-nums;caret-color:var(--blue)}button{min-height:38px;max-width:100%;padding:7px 10px;border:1px solid #404a55;border-radius:0;background:#171d24;color:var(--ink);font:inherit;font-size:12px;cursor:pointer}button:hover:not(:disabled){border-color:var(--blue);color:var(--blue)}button:active:not(:disabled){background:#0a2333}button:disabled{opacity:.5;cursor:wait}input:focus-visible,button:focus-visible{outline:2px solid var(--blue);outline-offset:3px;border-color:var(--blue)}.operation-body{min-width:0}
+#result{white-space:pre-wrap;overflow-wrap:anywhere;min-height:44px;font-size:12px;line-height:1.7}.result-value{display:block;font-size:14px;line-height:1.6;font-weight:700;color:var(--ink);margin-bottom:3px}.result-caption{display:block;color:var(--muted);font-size:12px}.result-counts{display:flex;gap:4px 24px;flex-wrap:wrap;font-size:14px;margin:0 0 12px}.result-details{display:grid;grid-template-columns:136px minmax(0,1fr);gap:3px 16px;margin:12px 0 0;font-size:12px}.result-details dt{color:var(--muted)}.result-details dd{margin:0;min-width:0;overflow-wrap:anywhere}footer{border-top:1px solid var(--rule);padding:10px 20px;color:var(--muted);font-size:11px}
+@media(max-width:680px){body{padding:12px 8px}header{padding:14px 12px}.titlebar{gap:8px}h1,h2{font-size:14px}#connection{font-size:11px}.status{gap:3px 16px}.operations section,.result-section{grid-template-columns:minmax(0,1fr);gap:10px;padding:16px 12px}form{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}form button{grid-column:1/-1;justify-self:start}button{min-height:42px}.result-details{grid-template-columns:112px minmax(0,1fr);gap:4px 8px}footer{padding:10px 12px;font-size:10px}}
+</style>
+<body class="offline"><main aria-label="Cryptogenesis local laboratory">
+<header><div class="titlebar"><h1>Cryptogenesis</h1><strong id="connection">Checking connection…</strong></div>
+<div class="status"><span>Build <strong id="build">—</strong></span><span>Uptime <strong id="uptime">—</strong> VB</span><span>Requests <strong id="completed">—</strong></span><span>Backend <span id="backend">genesis</span></span></div><p id="connection-note"></p></header>
+<div class="operations"><section><h2>Multiply</h2><form id="multiply-form"><label for="operand-a">First number<input id="operand-a" name="a" type="number" min="-32768" max="32767" step="1" value="-123" required></label><label for="operand-b">Second number<input id="operand-b" name="b" type="number" min="-32768" max="32767" step="1" value="45" required></label><button id="multiply" type="submit">[ Multiply ]</button></form></section>
+<section><h2>Verify key pair</h2><div class="operation-body"><p>ACVP-1-1 · Compare 800 public-key bytes and 1,632 private-key bytes locally.</p><button id="keygen" type="button">[ Verify key pair ]</button></div></section></div>
+<section class="result-section" aria-live="polite" aria-atomic="true"><h2>Result</h2><div id="result">No operation requested.</div></section>
+<footer>Local laboratory · One operation at a time · Disposable public fixtures</footer>
+</main>
+<script>
+const byId=id=>document.getElementById(id);let current=sessionStorage.getItem('request_id'),connected=false,busy=false,polling=false;
+function buttons(){byId('multiply').disabled=busy;byId('keygen').disabled=busy;}
+function showJob(job){
+ if(job.request_id!==current)return;
+ if(job.state==='unavailable'){byId('result').textContent=`Request ${job.request_id}\nBackend: genesis\nUnavailable. This request has no result.`;busy=false;buttons();return;}
+ if(job.state==='queued'||job.state==='running'){byId('result').textContent=`Request ${job.request_id}\nBackend: ${job.backend}\n${job.operation}: ${job.state}…`;busy=true;buttons();return;}
+ busy=false;buttons();let r=job.result;
+ if(!r){byId('result').textContent=`Request ${job.request_id}\n${job.error||job.state}`;return;}
+ renderCompleted(job);
+
+}
+function renderCompleted(job){
+ const r=job.result,root=byId('result');root.replaceChildren();
+ const value=document.createElement('strong');value.className='result-value';value.textContent=job.operation==='multiply'?String(r.product):(r.verified?'PASS':'FAILED');root.append(value);
+ if(job.operation==='multiply'){const caption=document.createElement('span');caption.className='result-caption';caption.textContent='Product';root.append(caption);}
+ else{const counts=document.createElement('div');counts.className='result-counts';for(const [label,c] of [['Public',r.public_comparison],['Private',r.private_comparison]]){const item=document.createElement('span');item.textContent=`${label}: ${c.matched}/${c.total}`;counts.append(item);}root.append(counts);}
+ const details=document.createElement('dl');details.className='result-details';
+ const rows=[];if(job.operation==='keygen')rows.push(['Fixture',r.fixture],['Verification',r.verified?'verify · All bytes match':'Comparison failed']);
+ rows.push(['Request ID',job.request_id],['Device request',r.device_request_id],['Backend',job.backend],['Native VBlanks',r.native_vblanks===null?'not measured':r.native_vblanks],['Elapsed',`${job.elapsed_seconds.toFixed(3)} s`]);
+ for(const [label,text] of rows){const dt=document.createElement('dt'),dd=document.createElement('dd');dt.textContent=label;dd.textContent=String(text);details.append(dt,dd);}root.append(details);
+}
+async function refresh(){
+ if(polling)return;polling=true;
+ try{
+  let s=await(await fetch('/api/status',{cache:'no-store'})).json();connected=s.connection==='connected';document.body.classList.toggle('offline',!connected);
+  byId('connection').textContent=connected?'Genesis connected':'Genesis unavailable';byId('connection-note').textContent=connected?(s.active_job?'Device operation in progress.':'Ready for a request.'):'Hardware requests require the running probe and USB connection.';
+  byId('build').textContent=s.rom_build||'—';byId('uptime').textContent=s.uptime_vblanks??'—';byId('completed').textContent=s.completed_device_requests??'—';
+  if(!connected&&current){byId('result').textContent=`Request ${current}\nBackend: genesis\nUnavailable. Previous results are no longer current.`;busy=false;buttons();}
+  if(current&&connected){let response=await fetch('/api/jobs/'+current,{cache:'no-store'});if(response.ok)showJob(await response.json());else{byId('result').textContent=`Request ${current}\nJob expired. Submit a new operation.`;busy=false;buttons();}}
+ }catch(_){connected=false;document.body.classList.add('offline');byId('connection').textContent='Service unavailable';byId('result').textContent='Service unavailable. No current result.';busy=false;buttons();}
+ finally{polling=false;}
+}
+async function submit(operation,data){
+ current=null;sessionStorage.removeItem('request_id');busy=true;buttons();byId('result').textContent='Submitting a new request…';
+ try{let response=await fetch('/api/'+operation,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(data)});let job=await response.json();if(!response.ok){byId('result').textContent=`New request: ${job.error}. No result.`;busy=false;buttons();return;}current=job.request_id;sessionStorage.setItem('request_id',current);showJob(job);}
+ catch(_){byId('result').textContent='Request unavailable. No result.';busy=false;buttons();}
+}
+byId('multiply-form').addEventListener('submit',e=>{e.preventDefault();submit('multiply',{a:Number(byId('operand-a').value),b:Number(byId('operand-b').value)});});
+byId('keygen').addEventListener('click',()=>submit('keygen',{fixture:'ACVP-1-1'}));
+refresh();setInterval(refresh,1000);
+</script></body></html>

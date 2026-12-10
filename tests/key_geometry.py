@@ -2,7 +2,7 @@
 from pathlib import Path
 import ctypes as C,json,subprocess,math
 P=Path(__file__).resolve().parents[1];B=P/'build/host';B.mkdir(parents=True,exist_ok=True)
-subprocess.run(['cc','-std=c99','-pedantic','-Wall','-Wextra','-Werror','-O2','-shared','-fPIC',*[str(P/f'src/portable/{s}.c') for s in ['key_geometry','keygen','encoding','ntt','sampling','sponge','polynomial','plot','geometry']],'-o',str(B/'key-geometry.so')],check=True)
+subprocess.run(['cc','-std=c99','-pedantic','-Wall','-Wextra','-Werror','-O2','-shared','-fPIC',*[str(P/f'src/portable/{s}.c') for s in ['key_geometry','keygen','encoding','ntt','sampling','sponge','sponge_phases','polynomial','plot','geometry']],'-o',str(B/'key-geometry.so')],check=True)
 l=C.CDLL(str(B/'key-geometry.so'));U=C.c_uint16;S=C.c_int16
 class Poly(C.Structure):_fields_=[('c',U*256)]
 class Vec(C.Structure):_fields_=[('p',Poly*2)]

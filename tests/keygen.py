@@ -1,7 +1,7 @@
 """Full final-FIPS203 ML-KEM-512 keyGen group; no external reference needed."""
 import ctypes as C,json,pathlib,subprocess,hashlib
 root=pathlib.Path(__file__).resolve().parents[1];out=root/'build/host';out.mkdir(parents=True,exist_ok=True)
-sources=['keygen','encoding','polynomial','ntt','sampling','sponge']
+sources=['keygen','encoding','polynomial','ntt','sampling','sponge','sponge_phases']
 subprocess.run(['cc','-std=c99','-pedantic','-Wall','-Wextra','-Werror','-O2','-shared','-fPIC',*[str(root/f'src/portable/{s}.c') for s in sources],'-o',str(out/'keygen.so')],check=True)
 lib=C.CDLL(str(out/'keygen.so'));U=C.c_uint8;W=C.c_uint16
 lib.lab_keygen.argtypes=[C.c_void_p]*5;lib.keygen_snapshot.argtypes=[C.c_void_p,W,W,W,W,C.c_void_p,C.c_void_p]

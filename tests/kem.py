@@ -2,7 +2,7 @@
 from pathlib import Path
 import ctypes as C,json,subprocess,hashlib
 P=Path(__file__).resolve().parents[1];B=P/'build/host';B.mkdir(parents=True,exist_ok=True)
-subprocess.run(['cc','-std=c99','-pedantic','-Wall','-Wextra','-Werror','-O2','-shared','-fPIC',*[str(P/f'src/portable/{n}.c') for n in ['kem','keygen','sampling','sponge','ntt','polynomial','encoding']],'-o',str(B/'kem.so')],check=True)
+subprocess.run(['cc','-std=c99','-pedantic','-Wall','-Wextra','-Werror','-O2','-shared','-fPIC',*[str(P/f'src/portable/{n}.c') for n in ['kem','keygen','sampling','sponge','sponge_phases','ntt','polynomial','encoding']],'-o',str(B/'kem.so')],check=True)
 l=C.CDLL(str(B/'kem.so'));ptr=C.c_void_p;size=C.c_size_t
 l.kem_encaps.argtypes=[ptr,size,ptr,size,ptr,size,ptr,size,ptr];l.kem_decaps.argtypes=[ptr,size,ptr,size,ptr,size,ptr]
 w=(C.c_uint64*640)();c=(C.c_uint8*768)();k=(C.c_uint8*32)();other=(C.c_uint8*32)();checks=0

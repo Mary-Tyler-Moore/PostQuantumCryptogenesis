@@ -58,6 +58,20 @@ uint16_t cox_window(const int16_t q2[8])
         if(!lo || !hi) boundary=1;
     }return (uint16_t)(boundary ? 2 : 1);
 }
+uint16_t cox_window_adjust(const int16_t q2[8],int16_t shift,uint16_t size){
+ uint16_t f,j;
+ /* Facet normals lie in perpendicular space, so dot(n,P_perp(e1))=n[0].
+  * Multiply the original exact quadratic-field test by8. With q2=2q,
+  * center shift/4 in physical coordinates subtracts4*shift*n[0].
+  * For the fixed729 candidates and documented controls, |a|,|b|<512;
+  * all exact sign-test squares and 3*b*b fit int32. */
+ for(f=0;f<20;f++){
+  int32_t a=0,b=0,sa=(int32_t)size*b6_facets[f][6][0],sb=(int32_t)size*b6_facets[f][6][1];
+  for(j=0;j<6;j++){a+=(int32_t)b6_facets[f][j][0]*q2[j];b+=(int32_t)b6_facets[f][j][1]*q2[j];}
+  a=8*a-4*(int32_t)shift*b6_facets[f][0][0];b=8*b-4*(int32_t)shift*b6_facets[f][0][1];
+  if(quadratic_sign(sa-a,sb-b)<0||quadratic_sign(sa+a,sb+b)<0)return 0;
+ }return 1;
+}
 void cox_candidate(uint16_t index,int16_t q2[8])
 {
     int16_t i;for(i=5;i>=0;i--) { q2[i]=(int16_t)(((int16_t)(index%3)-1)*2);index=(uint16_t)(index/3); }q2[6]=0;q2[7]=0;

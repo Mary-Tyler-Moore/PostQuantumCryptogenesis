@@ -26,6 +26,8 @@ void cox_project(uint16_t object,const int16_t point[8],uint16_t scale,int16_t o
  * Canonical finite patch enumerates Z6 in[-1,1]^6,729 candidates,61 accepted.
  * These are distinct projected points, multiplicity1, no runtime float dedup. */
 uint16_t cox_window(const int16_t q2[8]);
+/* Window center (shift/4)*P_perp(e1), homothety size/8. Bounds shift[-4,4], size[6,10]. */
+uint16_t cox_window_adjust(const int16_t q2[8],int16_t shift,uint16_t size);
 void cox_candidate(uint16_t index,int16_t q2[8]);
 /* Toy educational scalar LWE, separate from ML-KEM parameters. q5..23,
  * a,s0..q-1,e[-3,3]. Samples use a and(a+1)%q with the same displayed e.
